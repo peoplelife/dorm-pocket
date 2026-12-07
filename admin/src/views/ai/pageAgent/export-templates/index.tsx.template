@@ -1,0 +1,70 @@
+import { defineComponent, ref } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { BaseTable } from '@/components/base';
+import { pageActions, tableConfig } from './table-schema';
+import { searchSchema } from './search-schema';
+import { editSchema, toDetailRow } from './edit-schema';
+import { createMockApi } from './mock';
+import type { Row } from './types';
+import './index.scss';
+
+const title = __TITLE__;
+
+export default defineComponent({
+	name: 'GeneratedPageExample',
+	setup() {
+		const api = createMockApi();
+		const tableRef = ref();
+		const search = searchSchema();
+		const refresh = () => tableRef.value?.onSerach();
+		const save = async (exposes, setSubmitLoading) => {
+			setSubmitLoading(true);
+			try {
+				try {
+					await exposes.editViewRef.value.validate();
+				} catch {
+					return;
+				}
+				await api.save(exposes.editViewRef.value.getModel());
+				exposes.onClose();
+				refresh();
+				ElMessage.success('保存成功');
+			} finally {
+				setSubmitLoading(false);
+			}
+		};
+		const remove = async (row: Row) => {
+			try {
+				await ElMessageBox.confirm('确定删除这条记录吗？', '删除确认', {
+					confirmButtonText: '删除',
+					cancelButtonText: '取消',
+					type: 'warning'
+				});
+			} catch {
+				return;
+			}
+			await api.remove(row.id);
+			refresh();
+			ElMessage.success('删除成功');
+		};
+		return () => (
+			<div class="generated-page">
+				<h2>{title}</h2>
+				<BaseTable
+					ref={tableRef}
+					rowKey="id"
+					tableTitle={title}
+					tableConfig={(exposes) => tableConfig(exposes, api.list, remove, (row) => exposes.openView(toDetailRow(row)))}
+					searchSchema={search}
+					editViewSchema={editSchema()}
+					tableActions={pageActions.includes('create') ? ['add'] : []}
+					searchActions={search.formItems.length ? ['reset', 'search'] : []}
+					collapse={false}
+					drawerWidth="75%"
+					onAdd={save}
+					onEdit={save}
+				/>
+			</div>
+		);
+	}
+});

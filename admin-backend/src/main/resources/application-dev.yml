@@ -1,0 +1,39 @@
+# 开发环境：直接在本文件填写对应实例的地址、账号和密码。
+# 三个环境的库名都为 dorm_pocket，通过各自的 MySQL/Redis 实例区分。
+server:
+  port: 3000
+
+spring:
+  datasource:
+    url: "jdbc:mysql://127.0.0.1:3306/dorm_pocket?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
+    username: root
+    password: "" # 在这里填写本环境的 MySQL 密码；无密码时保留空字符串。
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: "" # 在这里填写 Redis 密码；未设密码时留空。
+      timeout: 3s
+
+app:
+  jwt:
+    secret: "" # 后台 JWT 签名配置；生产需填写至少 32 个 UTF-8 字节。
+  ai-rag:
+    base-url: http://127.0.0.1:8000
+    service-token: "" # 使用 AI 时填写与 Python RAG_SERVICE_TOKEN 相同的值。
+  auth:
+    github:
+      enabled: false
+      client-id: ""
+      client-secret: ""
+      redirect-uri: ""
+      frontend-redirect-uri: ""
+
+dorm:
+  app:
+    allowed-origins: "" # H5 使用同源代理时留空；跨域时填写实际前端来源，多个用逗号分隔。
+    public-url: "" # 填写 H5 公开地址，用于生成拼单分享链接。
+  jobs:
+    enabled: true # 开启订单超时关单及占用库存释放。
+  payment:
+    reconciliation-enabled: false # 真实支付渠道接入后按需开启对账。

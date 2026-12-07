@@ -1,0 +1,47 @@
+server:
+  port: 3000
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: dorm-backend
+  profiles:
+    default: dev
+  mvc:
+    async:
+      request-timeout: 5m
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  flyway:
+    enabled: false
+    locations: classpath:db/dorm-migration
+    table: dorm_schema_history
+    baseline-on-migrate: true
+    baseline-version: 0
+  sql:
+    init:
+      mode: never
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true
+  global-config:
+    db-config:
+      id-type: auto
+
+springdoc:
+  swagger-ui:
+    path: /docs
+
+app:
+  user:
+    default-password: "123456"
+  upload:
+    directory: public
+  ai-rag:
+    connect-timeout: 3s
+    read-timeout: 60s

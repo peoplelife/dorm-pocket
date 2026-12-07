@@ -1,0 +1,2 @@
+export type Row = { id: string; [key: string]: string | number | null };
+export type Option = { label: string; value: string };

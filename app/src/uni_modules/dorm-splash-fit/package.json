@@ -1,0 +1,8 @@
+{
+  "id": "dorm-splash-fit",
+  "displayName": "寝口袋启动图等比适配",
+  "version": "1.0.0",
+  "description": "Android 原生启动图等比铺满并居中裁切",
+  "engines": { "HBuilderX": "^4.25.0" },
+  "uni_modules": { "dependencies": [], "encrypt": [] }
+}

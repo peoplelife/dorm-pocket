@@ -1,0 +1,14 @@
+# 仅 Maven/JUnit 自动化测试使用，位于 test classpath，不打入发布 JAR。
+# 部署测试环境使用 src/main/resources/application-test.yml 的 MySQL 配置。
+spring:
+  datasource:
+    url: "jdbc:h2:mem:dorm_pocket;MODE=MySQL;DB_CLOSE_DELAY=-1"
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  flyway:
+    enabled: false
+app:
+  ai-rag:
+    base-url: http://127.0.0.1:8000
+    service-token: ""

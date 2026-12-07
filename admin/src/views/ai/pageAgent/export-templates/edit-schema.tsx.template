@@ -1,0 +1,15 @@
+import type { TSearchSchema } from '@/components/base/BaseTable';
+import type { Row, Option } from './types';
+
+export const editSchema = (): TSearchSchema => {
+	return __EDIT_SCHEMA__;
+};
+
+const detailFields: { key: string; options: Option[] }[] = __DETAIL_FIELDS__;
+export const toDetailRow = (row: Row): Row => {
+	const values = { ...row };
+	for (const { key, options } of detailFields) {
+		values[key] = options.find((option) => option.value === row[key])?.label ?? row[key];
+	}
+	return values;
+};

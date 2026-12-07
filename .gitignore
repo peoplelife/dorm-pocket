@@ -1,0 +1,27 @@
+# Dependencies and generated build output
+node_modules/
+target/
+dist/
+unpackage/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Local configuration, editor state and runtime data
+.env.local
+.env.*.local
+.idea/
+.vscode/
+*.iml
+*.log
+.DS_Store
+Thumbs.db
+
+# Test reports and task artifacts
+playwright-report/
+test-results/
+.pytest_cache/
+.ruff_cache/
+/.superpowers/
+/output/

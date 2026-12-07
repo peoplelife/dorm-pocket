@@ -1,0 +1,39 @@
+// 寝口袋 · Figma 基础主题
+$color-primary: #275C40;
+$color-accent: #D9F279;
+$color-background: #F7F8F2;
+$color-surface: #FFFFFF;
+$color-surface-muted: #F0F2EB;
+$color-input-fill: #ECEFE5;
+
+$color-text: #202C24;
+$color-text-secondary: #606C5B;
+$color-text-on-primary: $color-surface;
+$color-text-on-accent: $color-primary;
+$color-icon-muted: #7B8179;
+$color-border: #E2E7DA;
+
+// 原稿价格色用于大字，小号金额和优惠明细用加深色。
+$color-price: #D25629;
+$color-price-small: #B84520;
+$color-success: $color-primary;
+$color-success-surface: #ECF2DC;
+$color-warning: #7A591F;
+$color-warning-surface: #F0E5D5;
+$color-error: #9B391E;
+
+$font-family-base: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+$font-size-caption: 12px;
+$font-size-body: 14px;
+$font-size-heading: 22px;
+$line-height-base: 1.4;
+
+// 对应 390px 设计稿在常见手机宽度上的基础尺寸。
+$space-small: 8px;
+$space-medium: 12px;
+$space-large: 16px;
+$page-gutter: 20px;
+$radius-control: 14px;
+$radius-card: 18px;
+$radius-pill: 999px;
+$control-min-height: 44px;

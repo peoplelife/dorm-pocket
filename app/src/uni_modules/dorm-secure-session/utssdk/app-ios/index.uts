@@ -1,0 +1,5 @@
+import { ReadSecureSession, WriteSecureSession, RemoveSecureSession } from '../interface.uts'
+
+export const readSecureSession: ReadSecureSession = (key: string): string | null => SecureSessionNative.read(key)
+export const writeSecureSession: WriteSecureSession = (key: string, value: string): boolean => SecureSessionNative.write(key, value)
+export const removeSecureSession: RemoveSecureSession = (key: string): boolean => SecureSessionNative.remove(key)

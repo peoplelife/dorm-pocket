@@ -1,0 +1,60 @@
+@use "./tokens" as theme;
+
+page {
+  background-color: theme.$color-background;
+  color: theme.$color-text;
+  font-family: theme.$font-family-base;
+  font-size: theme.$font-size-body;
+  line-height: theme.$line-height-base;
+}
+
+view, text, image, input, textarea, button { box-sizing: border-box; }
+
+page button {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  line-height: inherit;
+  border-radius: 0;
+}
+
+page button::after { border: 0; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid theme.$color-primary; outline-offset: 2px; }
+page button[disabled] { color: inherit; background: transparent; opacity: .6; }
+
+/* #ifdef H5 */
+page input, page textarea,
+.uni-input-input, .uni-textarea-textarea { background: transparent; }
+/* #endif */
+
+.content { padding-inline: theme.$page-gutter; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.surface { background: theme.$color-surface; border-radius: theme.$radius-card; }
+.panel { padding: 14px; }
+.muted { color: theme.$color-text-secondary; }
+.label { font-size: 12px; }
+.section-title { font-size: 17px; font-weight: 700; }
+.text-button, .icon-button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.text-button { color: theme.$color-primary; font-size: 12px; }
+.icon-button { width: 44px; flex: none; }
+.primary-button, .accent-button, .soft-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: theme.$control-min-height;
+  padding: 8px 14px;
+  text-align: center;
+  border-radius: theme.$radius-control;
+  font-weight: 700;
+}
+.primary-button { background: theme.$color-primary; color: theme.$color-text-on-primary; }
+.accent-button { background: theme.$color-accent; color: theme.$color-text-on-accent; }
+.soft-button { background: theme.$color-surface-muted; color: theme.$color-primary; }
+.empty-state { text-align: center; color: theme.$color-text-secondary; padding: 26px 16px; overflow-wrap: anywhere; }
+.total-price { color: theme.$color-price; font-size: 24px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.items-list { display: flex; flex-direction: column; gap: 12px; }
+.split-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

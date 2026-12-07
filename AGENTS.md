@@ -9,17 +9,28 @@
    - 页面、功能和业务规则：[需求规格说明书](./寝口袋_需求规格说明书.md)。
    - 字段、索引、迁移、库存和交易：[数据库表设计](./寝口袋_数据库表设计.md)。
    - 依赖、跨端能力、构建和部署：[技术选型方案](./寝口袋_技术选型方案.md)。
+   - 在模板后端重建业务：[业务重建设计2.5](./docs/design/app-backend/README.md)，以及数据库、接口和页面交互对照；从App用例重新设计，不以原表、原接口或旧迁移计划为依据。spec第6章维护统一通信规范。
+   - 模板后端工程结构：[后端模块与工程规范](./admin-backend/docs/module-architecture.md)；入口模块固定 admin/app/ai，共享领域放 business，当前代码已按此结构迁移。
 3. 检查实际目录、已有实现、构建配置及用户未提交的修改；文档中的目标目录不等于已经存在的工程。
 4. 用户当前明确的要求优先于文档中的旧决定或暂定建议；相关约定变化时同步文档，不擅自确认仍待定的经营规则。
 
 ## 已确定的工程约定
 
-- 用户端目录固定为 `frontend/`：uni-app、Vue 3、TypeScript，目标为 H5、iOS 和 Android。
-- 后端目录固定为 `backend/`：Java 21、Spring Boot、Spring Security、MyBatis-Plus、Flyway。
+- 用户端目录固定为 `app/`：uni-app、Vue 3、TypeScript，目标为 H5、iOS 和 Android。
+- 用户端已直接访问 `admin-backend/` 的 `/v1/app`；请求、字段类型与页面以新Controller/DTO为准，不建立旧backend适配层。新后端按 `modules/admin`、`modules/app`、`modules/ai` 与共享 `business` 组织，根包为 `com.dorm`；旧backend保留但不再作为接口来源。Java 21、Spring Boot、Spring Security、MyBatis-Plus、Flyway。
 - 数据库为 MySQL 8.4 LTS、InnoDB、utf8mb4；按 MySQL 语法设计类型和约束。
 - 后端使用一个 Maven 工程，按业务模块组织；不主动拆微服务或建立额外工程。
-- 密码使用 Argon2id 哈希；会话使用数据库记录，退出和改密按需撤销。
+- 后端默认dev，数据库/Redis/AI等直接在admin-backend/src/main/resources/application-dev.yml、application-test.yml、application-prod.yml填写，通过profile切换，无需环境变量；三环境MySQL库名均为dorm_pocket。自动化测试的H2配置仅放src/test/resources，不打入发布JAR。
+- 入口模块内部按“模块/层/功能”，共享业务按“business/领域/层”组织；business 不依赖入口 DTO/Controller，交易规则不复制到 admin/app；common 只放技术共享能力。后续修改遵循现有模块边界，不因普通需求擅自扩大重构范围。
+- 用户端密码使用 Argon2id 哈希；会话使用数据库记录，退出和改密按需撤销。后台保留 JWT/RBAC，新增用户保存Argon2id，登录仅验证哈希；默认管理员和预生成密码哈希直接包含在基础数据中，导入即可登录，不提供额外密码迁移流程或明文登录兼容。数据库初始化与后管基础数据见admin-backend/sql/README.md；不向仓库写入实际密码。
+- 新App契约中H5、iOS、Android统一使用`Authorization: Bearer <sessionToken>`，两种登录均返回非空令牌；不签发或读取认证Cookie。H5令牌通过平台存储层本地持久化，原生令牌保存在系统安全存储；刷新本地恢复，不自动探测/me。Bearer承载数据库随机会话令牌，不切换为后台JWT。
+- 保留账号密码登录，增加手机号验证码登录；未绑定新号码验证成功后自动注册并登录。customers.phone为可空且非空唯一的已验证号码；短信自动注册可暂不设置username/password_hash，不生成默认密码。验证码为Redis短期数据，手机号与收货电话独立；首次绑定/设置密码按接口设计验证，不自动合并账号。
 - 金额使用整数分，API 中 bigint ID 使用字符串，时间按 UTC 存储。
+- 表使用有业务含义的英文复数和 snake_case，不添加项目缩写前缀。App 契约按业务设计维护；每个接口逐项列出请求和响应字段的类型、中文用途、必填/可空和约束，经营端接口另行设计。
+- 数据库设计须在每张表内完整展示自身全部字段及含义，主键和时间列也逐项列出，不以“通用字段”说明省略。
+- 店铺全天开放，不建营业时段表或营业开关。楼栋、房间等信息由用户直接填写并保存在地址中，不建配送位置表或预设楼栋白名单；团/单保留收货文字快照。
+- 实际库存和已占用库存合入product_variants，库存流水stock_movements独立保留；库存更新锁规格行并同事务写流水，资料编辑不得覆盖库存字段。
+- 仅订单保留submission_key及超时查询，重复同键返回首次成功原单；不保存请求摘要。开团/支付/退款不另设请求键，库存不设事件键；支付/退款业务单号、渠道流水、状态和必要业务唯一约束保留，不能因精简字段重复扣款或扣库存。
 - 拼单暂按发起人合并付款、订单明细记录选购成员；其余待确认规则以需规标记为准。
 
 ## 工作边界
@@ -28,7 +39,7 @@
 - 后续明确要求搭建工程或实现功能时，按该次授权推进；不要将文档中历史的“本轮仅写文档”理解为永久禁止开发。
 - 区分“目录已创建”“配置可解析”“构建成功”和“服务已启动”，仅报告实际验证的结果。
 - 优先使用现有组件和工具，最小化变更；不批量生成无用空类、占位接口或伪造数据。
-- 当前只有用户端和后端目录约定；经营后台工程在对应任务开始时再定义。
+- 工程目录为 `app/`、`admin/`、`backend/`、`admin-backend/`、`ai-chat/`；模板已复制，35个App接口与17表迁移已在admin-backend实现，app已接线；初始化SQL补充示例店铺、5分类、2商品、4规格及初始库存流水，重导只补缺失记录；真实短信/支付适配及经营端入口仍待接入。原复制迁移计划已由 [业务重建设计](./docs/design/app-backend/README.md) 取代。原根层包与 dorm 包已按[模块规范](./admin-backend/docs/module-architecture.md)迁入三端入口与共享业务；目录迁移不等于前端接线、数据库启用或渠道上线。修改副本继续遵循对应目录 AGENTS.md，新学生会话接口按根 spec 的明确例外执行。
 
 ## 文件与验证
 

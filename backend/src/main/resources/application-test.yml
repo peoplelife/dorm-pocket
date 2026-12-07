@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: ${DORM_DB_URL:jdbc:mysql://127.0.0.1:3306/dorm_pocket}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+dorm-pocket:
+  auth:
+    cookie-secure: false
