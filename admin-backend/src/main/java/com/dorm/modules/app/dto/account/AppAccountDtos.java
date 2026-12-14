@@ -79,8 +79,10 @@ public final class AppAccountDtos {
                     String phone,
             @NotNull
                     @Schema(
-                            description = "验证码用途：login、bind_phone、set_password",
-                            allowableValues = {"login", "bind_phone", "set_password"},
+                            description = "验证码用途：login、bind_phone、set_password、change_phone、reset_password",
+                            allowableValues = {
+                                "login", "bind_phone", "set_password", "change_phone", "reset_password"
+                            },
                             requiredMode = Schema.RequiredMode.REQUIRED)
                     String purpose)
             implements AppInput {}
@@ -123,6 +125,41 @@ public final class AppAccountDtos {
             @NotNull
                     @Schema(description = "6位数字验证码字符串", requiredMode = Schema.RequiredMode.REQUIRED)
                     String code)
+            implements AppInput {}
+
+    @Schema(name = "AppPhoneChangeRequest", description = "核验当前身份和新号码后换绑手机号，成功撤销全部会话")
+    public record PhoneChangeRequest(
+            @NotNull
+                    @Schema(description = "新的11位手机号，不得等于原号码", requiredMode = Schema.RequiredMode.REQUIRED)
+                    String phone,
+            @NotNull
+                    @Schema(description = "新手机号的change_phone短信校验UUID", requiredMode = Schema.RequiredMode.REQUIRED)
+                    String challengeId,
+            @NotNull
+                    @Schema(description = "新号码6位数字验证码字符串，保留前导0", requiredMode = Schema.RequiredMode.REQUIRED)
+                    String code,
+            @Schema(description = "已有密码账号必填当前密码，原样验证；无密码账号禁止传")
+                    String currentPassword,
+            @Schema(description = "无密码账号必填原绑定号码的change_phone短信校验UUID；已有密码账号禁止传")
+                    String oldChallengeId,
+            @Schema(description = "无密码账号必填原号码6位验证码；已有密码账号禁止传")
+                    String oldCode)
+            implements AppInput {}
+
+    @Schema(name = "AppPasswordResetRequest", description = "使用已绑定手机号验证码重置已有账号密码，不注册或自动登录")
+    public record PasswordResetRequest(
+            @NotNull
+                    @Schema(description = "本人已绑定的11位手机号", requiredMode = Schema.RequiredMode.REQUIRED)
+                    String phone,
+            @NotNull
+                    @Schema(description = "reset_password用途短信校验UUID", requiredMode = Schema.RequiredMode.REQUIRED)
+                    String challengeId,
+            @NotNull
+                    @Schema(description = "6位数字验证码字符串，保留前导0", requiredMode = Schema.RequiredMode.REQUIRED)
+                    String code,
+            @NotNull
+                    @Schema(description = "新密码，15至128个Unicode字符，不trim", requiredMode = Schema.RequiredMode.REQUIRED)
+                    String newPassword)
             implements AppInput {}
 
     @Schema(name = "AppCustomer", description = "客户本人资料；不包含密码、哈希或权限")

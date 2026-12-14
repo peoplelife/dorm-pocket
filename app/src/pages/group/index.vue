@@ -1,223 +1,206 @@
 <script setup lang="ts">
-import { ApiError, serverNow, showError } from '@/api/request'
-import UiButton from '@/components/UiButton.vue'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
-import ActionBar from '@/components/ActionBar.vue'
-import AddressCard from '@/components/AddressCard.vue'
-import AmountSummary from '@/components/AmountSummary.vue'
+import { getGroups } from '@/api/group'
+import { ApiError, serverNow, showError } from '@/api/request'
 import AppHeader from '@/components/AppHeader.vue'
-import DeliveryProgress from '@/components/DeliveryProgress.vue'
-import OrderLine from '@/components/OrderLine.vue'
-import PageShell from '@/components/PageShell.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import UiIcon from '@/components/UiIcon.vue'
-import QuantityStepper from '@/components/QuantityStepper.vue'
-import * as api from '@/api/group'
-import type { PreviewInviteResponse } from '@/types/api/group'
-import { useShopStore } from '@/stores/shop'
+import PageShell from '@/components/PageShell.vue'
+import UiButton from '@/components/UiButton.vue'
+import GroupSummaryCard from './components/GroupSummaryCard.vue'
 import { useSessionStore } from '@/stores/session'
-import { addressView } from '@/utils/display'
-import { formatPrice } from '@/utils/money'
-import { openPage, openTab, showPreview } from '@/utils/navigation'
+import { useShopStore } from '@/stores/shop'
+import type { GroupScope, GroupSummary } from '@/types/api/group'
 import { invitationCodeFromText } from '@/utils/invitation'
+import { openPage, showPreview } from '@/utils/navigation'
+import { formatPrice } from '@/utils/money'
 
 const shop = useShopStore()
 const session = useSessionStore()
-const joinMode = ref(false)
-const group = computed(() => joinMode.value ? null : shop.group)
-const groupId = ref('')
 const inviteCode = ref('')
-const invite = ref<PreviewInviteResponse | null>(null)
-const failed = ref(false)
-const loading = ref(false)
-const acting = ref(false)
-const busy = computed(() => acting.value || shop.groupBusy)
-const secondsLeft = ref(0)
-const remaining = computed(() => [Math.floor(secondsLeft.value / 60), secondsLeft.value % 60].map(n => String(n).padStart(2, '0')).join(':'))
-const countingDown = computed(() => group.value?.status === 'open' && secondsLeft.value > 0)
-const statusLabel = computed(() => group.value ? ({ open: '选购时间已截止', locked: '已生成订单', completed: '拼单已完成', cancelled: '拼单已取消', expired: '拼单已过期' })[group.value.status] : '')
-const host = computed(() => group.value?.isHost ?? false)
-const ready = computed(() => group.value?.allowedActions.includes('checkout') && secondsLeft.value > 0 && !failed.value)
-const editable = computed(() => !!group.value?.allowedActions.includes('edit_own_items') && secondsLeft.value > 0)
-const lines = computed(() => group.value?.items.map(item => ({ id: item.memberId + ':' + item.variantId, name: item.productName, specName: item.variantName, quantity: item.quantity, priceCents: item.payableUnitPriceCents ?? 0, priceUnavailable: item.payableUnitPriceCents === null, coverImageUrl: item.coverImageUrl ?? '', member: item.selectedByNickname, variantId: item.variantId, selectedByCustomerId: item.selectedByCustomerId, availability: item.availability })) ?? [])
+const focusInvitation = ref(false)
+const now = ref(serverNow())
+const sections = reactive<Record<GroupScope, { items: GroupSummary[]; page: number; total: number; loading: boolean }>>({
+  current: { items: [], page: 0, total: 0, loading: true },
+  history: { items: [], page: 0, total: 0, loading: true },
+})
+const titles = { current: '当前拼单', history: '历史拼单' }
+const scopes: GroupScope[] = ['current', 'history']
+let generation = 0
+let visible = false
+let redirecting = false
+let historyRefreshPending = false
 let timer: ReturnType<typeof setInterval> | undefined
 let poll: ReturnType<typeof setTimeout> | undefined
-let visible = false
-let revision = 0
-function stopClock() { clearInterval(timer); timer = undefined }
-function tick() {
-  secondsLeft.value = group.value?.status === 'open' ? Math.max(0, Math.ceil((Date.parse(group.value.expiresAt) - serverNow()) / 1000)) || 0 : 0
-  if (!secondsLeft.value) stopClock()
+
+function report(cause: unknown) { if (!(cause instanceof ApiError)) showError(cause) }
+function clear() {
+  historyRefreshPending = false
+  for (const scope of scopes) Object.assign(sections[scope], { items: [], page: 0, total: 0, loading: false })
+}
+async function loadSection(scope: GroupScope, more = false) {
+  const section = sections[scope]
+  if (more && section.loading) return
+  const revision = generation
+  const owner = session.user?.id
+  if (!owner) return
+  section.loading = true
+  try {
+    const value = await getGroups({ scope, page: more ? section.page + 1 : 1, pageSize: 20 })
+    if (generation !== revision || session.user?.id !== owner || !visible) return
+    section.items = more ? [...section.items, ...value.items] : value.items
+    section.page = value.page; section.total = value.total
+  } catch (cause) { report(cause) }
+  finally {
+    if (generation === revision) {
+      section.loading = false
+      if (scope === 'history' && historyRefreshPending && visible) {
+        historyRefreshPending = false
+        void loadSection('history')
+      }
+    }
+  }
 }
 function startClock() {
-  stopClock()
-  tick()
-  if (visible && countingDown.value) timer = setInterval(tick, 1000)
-}
-function accept(value: NonNullable<typeof shop.group>) {
-  joinMode.value = false
-  shop.group = value
-  groupId.value = value.id
-  startClock()
-}
-async function refresh() {
-  const id = groupId.value || group.value?.id
-  if (!id || busy.value) return
-  const current = ++revision
-  const value = await shop.refreshGroup(id)
-  if (value && current === revision && visible) { accept(value); failed.value = false }
+  clearInterval(timer)
+  now.value = serverNow()
+  if (!visible) return
+  if (sections.current.items.some(item => item.status === 'open' && Date.parse(item.expiresAt) > now.value)) {
+    timer = setInterval(() => {
+      now.value = serverNow()
+      if (!sections.current.items.some(item => item.status === 'open' && Date.parse(item.expiresAt) > now.value)) clearInterval(timer)
+    }, 1000)
+  }
 }
 function schedule() {
   clearTimeout(poll)
-  if (!visible || !group.value || group.value.status !== 'open' || failed.value) return
+  if (!visible || !session.user || !sections.current.items.length) return
   poll = setTimeout(async () => {
-    try { await refresh() }
-    catch (cause) { failed.value = true; if (!(cause instanceof ApiError)) showError(cause) }
-    finally { schedule() }
+    const revision = generation
+    const owner = session.user?.id
+    if (sections.current.loading) { schedule(); return }
+    sections.current.loading = true
+    try {
+      const pages = await Promise.all(Array.from({ length: sections.current.page }, (_, i) => getGroups({ scope: 'current', page: i + 1, pageSize: 20 }, { loading: false })))
+      if (generation !== revision || !visible || session.user?.id !== owner) return
+      const before = sections.current.items.map(item => item.id).join(',')
+      sections.current.items = pages.flatMap(value => value.items)
+      sections.current.total = pages[0]?.total ?? 0
+      if (before !== sections.current.items.map(item => item.id).join(',')) {
+        if (sections.history.loading) historyRefreshPending = true
+        else await loadSection('history')
+      }
+      if (generation === revision && visible && session.user?.id === owner) startClock()
+    } catch (cause) { report(cause) }
+    finally {
+      if (generation === revision && visible && session.user?.id === owner) {
+        sections.current.loading = false
+        schedule()
+      }
+    }
   }, 5000)
 }
 async function load() {
-  loading.value = true; failed.value = false
-  try {
-    await Promise.all([shop.loadStore(), shop.loadAddresses()])
-    if (inviteCode.value) invite.value = await api.previewInvite({ invitationCode: inviteCode.value.trim() })
-    else if (group.value || groupId.value) { if (await session.ensure()) await refresh() }
-  } catch (cause) { failed.value = true; if (!(cause instanceof ApiError)) showError(cause) }
-  finally { loading.value = false; schedule() }
+  await session.restore()
+  if (!visible) return
+  const revision = ++generation
+  clear()
+  for (const scope of scopes) sections[scope].loading = true
+  const tasks: Promise<unknown>[] = [shop.loadStore().catch(report)]
+  if (session.user) tasks.push(...scopes.map(scope => loadSection(scope)))
+  else for (const scope of scopes) sections[scope].loading = false
+  await Promise.all(tasks)
+  if (revision === generation && visible) { startClock(); schedule() }
 }
-async function act(action: 'item' | 'join' | 'leave' | 'cancel', variantId?: string, quantity = 1) {
-  if (busy.value) return
-  acting.value = true; failed.value = false; ++revision
-  try {
-    if (variantId && group.value) {
-      const result = await shop.setGroupQuantity(variantId, quantity)
-      if (result) accept(result)
-    } else if (action === 'join') {
-      if (!await session.ensure()) return
-      const result = await shop.mutateGroup(async () => {
-        const joined = await api.joinGroup({ invitationCode: inviteCode.value.trim() })
-        return api.getGroup({ groupId: joined.groupId })
-      })
-      if (result) { accept(result); inviteCode.value = ''; invite.value = null }
-    } else if (group.value) {
-      const currentGroupId = group.value.id
-      if (action === 'leave') {
-        const result = await shop.mutateGroup(async () => { await api.leaveGroup({ groupId: currentGroupId }); return null })
-        if (result === null) groupId.value = ''
-      } else if (action === 'cancel') {
-        const result = await shop.mutateGroup(async () => {
-          await api.cancelGroup({ groupId: currentGroupId })
-          return api.getGroup({ groupId: currentGroupId })
-        })
-        if (result) accept(result)
-      }
-    }
-  } catch (cause) { failed.value = true; if (!(cause instanceof ApiError)) showError(cause) }
-  finally { acting.value = false; schedule() }
+function preview() {
+  const code = invitationCodeFromText(inviteCode.value)
+  if (!code) { uni.showToast({ title: '请输入有效的拼单口令或邀请链接', icon: 'none' }); return }
+  openPage('group/detail?invitationCode=' + encodeURIComponent(code))
 }
-function chooseItem() {
-  const items = Object.values(shop.products).flatMap(product => product.variants.filter(variant => variant.availability === 'available').map(variant => ({ variant, label: product.name + ' · ' + variant.name })))
-  if (!items.length) { openTab('category'); return }
-  uni.showActionSheet({ itemList: items.map(item => item.label), success: ({ tapIndex }) => {
-    const variantId = items[tapIndex].variant.id
-    const quantity = group.value?.items.find(item => item.variantId === variantId && item.selectedByCustomerId === session.user?.id)?.quantity ?? 0
-    void act('item', variantId, quantity + 1)
-  } })
+async function create() { if (await session.ensure()) openPage('group/create') }
+function rules() {
+  const value = shop.store?.groupRules
+  const threshold = shop.store?.freeDeliveryThresholdCents
+  showPreview('拼单规则', '各成员分别选购，由发起人统一结算付款。'
+    + (value ? `满${value.minMembers}人可结算，最多${value.maxMembers}人；新拼单选购期限${value.durationMinutes}分钟。` : '人数和选购期限以当前拼单为准。')
+    + (threshold != null ? `商品优惠后满${formatPrice(threshold)}免配送费。` : '')
+    + '取消或过期后不可继续加入或选购，可以重新发起新拼单。')
 }
-function startNewGroup() { uni.redirectTo({ url: '/pages/group/create' }) }
 function scanInvitation() {
-  uni.scanCode({ scanType: ['qrCode'], success: result => {
-    const code = invitationCodeFromText(result.result)
+  uni.scanCode({ scanType: ['qrCode'], success: value => {
+    const code = invitationCodeFromText(value.result)
     if (!code) { uni.showToast({ title: '这不是寝口袋拼单邀请', icon: 'none' }); return }
-    inviteCode.value = code
-    void load()
+    inviteCode.value = code; preview()
   } })
 }
-onLoad(params => { inviteCode.value = params?.invitationCode ?? ''; groupId.value = params?.id ?? ''; joinMode.value = params?.join === '1' || !!inviteCode.value })
-onShow(() => {
-  visible = true
-  startClock()
-  void load()
+function stop() { visible = false; ++generation; clearInterval(timer); clearTimeout(poll) }
+watch(() => session.user?.id, () => { clear(); ++generation; clearInterval(timer); clearTimeout(poll) })
+onLoad(params => {
+  // 兼容既有分享链接，详情与入口页分别承担自己的职责。
+  if (params?.id || params?.invitationCode) {
+    redirecting = true
+    const query = params.id ? 'id=' + encodeURIComponent(params.id) : 'invitationCode=' + encodeURIComponent(params.invitationCode!)
+    uni.redirectTo({ url: '/pages/group/detail?' + query })
+  }
+  focusInvitation.value = params?.join === '1'
 })
-function stop() { visible = false; ++revision; stopClock(); clearTimeout(poll) }
+onShow(() => { if (!redirecting) { visible = true; void load() } })
 onHide(stop)
 onBeforeUnmount(stop)
 </script>
 
 <template>
-  <PageShell>
-    <template #header>
-      <AppHeader title="宿舍拼单" back>
-        <template #action><UiButton class="text-button muted" @click="showPreview('拼单规则', '人数和截止时间以当前拼单为准，各成员分别选购，由发起人统一结算付款。')">规则</UiButton></template>
-      </AppHeader>
-    </template>
-    <view class="content stack group-content">
-
-      <view v-if="invite" class="surface panel stack"><text>{{ invite.hostNickname }} 邀请你加入 {{ invite.buildingName }} 的拼单</text><text>{{ invite.memberCount }} / {{ invite.maxMembers }} 人</text><UiButton class="primary-button" :disabled="busy || !invite.canJoin" @click="act('join')">加入拼单</UiButton></view>
-      <view v-if="!group && !invite && !loading" class="surface panel stack">
-        <EmptyState title="暂无拼单" description="和室友一起，装满零食口袋" icon="bagGreen" />
-        <AddressCard :address="shop.address" @choose="shop.chooseAddress()" />
-        <UiButton class="primary-button" @click="openPage('group/create')">发起拼单</UiButton>
-        <input v-model="inviteCode" aria-label="拼单邀请码" placeholder="输入室友分享的 32 位邀请码" maxlength="32" />
-        <UiButton class="soft-button" :disabled="busy || inviteCode.length !== 32" @click="load">预览邀请</UiButton>
+  <PageShell class="group-hub" header-background="#F9FAF6">
+    <template #header><AppHeader title="宿舍拼单" back><template #back-icon><image class="hub-back" src="/static/group/hub-back.svg" mode="aspectFit" /></template><template #action><UiButton class="hub-rules" @click="rules">规则</UiButton></template></AppHeader></template>
+    <view class="hub-content">
+      <view class="invitation-entry">
+        <view class="entry-label"><image src="/static/group/hub-key.svg" mode="aspectFit" /><text>口令极速加入</text></view>
+        <view class="entry-input"><input v-model="inviteCode" aria-label="拼单口令" placeholder="输入室友分享的拼单口令" placeholder-style="color:rgba(144,189,157,.8)" :focus="focusInvitation" confirm-type="search" @confirm="preview" /><UiButton class="preview-button" @click="preview">查看</UiButton></view>
         <!-- #ifdef APP-PLUS -->
-        <UiButton class="text-button" :disabled="busy" @click="scanInvitation">扫码加入拼单</UiButton>
+        <UiButton class="scan-invitation" @click="scanInvitation">扫码查看邀请</UiButton>
         <!-- #endif -->
       </view>
-      <template v-if="group && !invite">
-      <view class="group-ticket">
-        <image src="/static/icons/1a6a0.svg" class="ticket-back" mode="scaleToFill" />
-        <text class="group-kicker">{{ group.deliveryAddress.buildingName }}</text>
-        <text class="group-title">一个寝室，一起快乐</text>
-        <view class="split-row group-pair"><text>室友已加入 {{ group.members.length }} / {{ group.maxMembers }} 人</text><view v-if="countingDown" class="clock"><UiIcon name="clock" :size="13" />剩余 {{ remaining }}</view><view v-else class="group-status">{{ statusLabel }}</view></view>
-        <image class="rule" src="/static/icons/565d9.svg" mode="scaleToFill" />
-        <view class="split-row group-pair">
-          <view class="members"><text v-for="member in group.members" :key="member.customerId">{{ member.nickname }} · {{ member.isHost ? '发起人' : '室友' }}</text></view>
-          <UiButton class="accent-button" :disabled="!group.allowedActions.includes('invite') || secondsLeft === 0 || busy" @click="openPage('group/invite?id=' + group.id)">＋ 邀请室友</UiButton>
+      <template v-if="session.user">
+        <view v-for="scope in scopes" :key="scope" class="group-section" :class="scope">
+          <text class="hub-section-title" role="heading">{{ titles[scope] }}</text>
+          <view class="group-cards">
+            <GroupSummaryCard v-for="group in sections[scope].items" :key="group.id" :group="group" :history="scope === 'history'" :now="now" :threshold="shop.store?.freeDeliveryThresholdCents" @view="openPage('group/detail?id=' + group.id)" @restart="create" />
+            <EmptyState v-if="!sections[scope].loading && !sections[scope].items.length" :title="scope === 'current' ? '暂无当前拼单' : '暂无历史拼单'" :description="scope === 'current' ? '发起拼单或输入室友的口令，一起选零食吧' : '结束的拼单会展示在这里'" icon="bagGreen" />
+            <UiButton v-if="sections[scope].items.length < sections[scope].total" class="more-groups" :disabled="sections[scope].loading" @click="loadSection(scope, true)">查看更多{{ titles[scope] }}</UiButton>
+          </view>
         </view>
-      </view>
-      <AddressCard :address="addressView(group.deliveryAddress)" />
-      <DeliveryProgress v-if="group.money" :subtotal="group.money.itemsAmountCents - group.money.discountCents" :threshold="shop.storeInfo.freeDeliveryThresholdCents" @browse="openTab('category')" />
-      <view class="surface panel items-list">
-        <view class="split-row"><text class="section-title">大家的零食</text><text class="muted label">共 {{ group.items.reduce((n, item) => n + item.quantity, 0) }} 件</text></view>
-        <EmptyState v-if="!lines.length && !loading" title="拼单里还没有零食" description="等室友一起挑选喜欢的零食吧" icon="bagGreen" />
-        <OrderLine v-for="line in lines" :key="line.id" :item="line">
-          <template v-if="line.selectedByCustomerId === session.user?.id && editable" #end><QuantityStepper :disabled="busy" :quantity="line.quantity" :label="line.name" @change="value => !busy && act('item', line.variantId, value)" /><text v-if="line.availability !== 'available'" class="muted">不可售，请移除</text></template>
-        </OrderLine>
-        <UiButton v-if="editable" class="soft-button" :disabled="busy" @click="chooseItem">添加我选的零食</UiButton>
-        <UiButton v-if="group.allowedActions.includes(host ? 'cancel' : 'leave')" class="text-button" :disabled="busy" @click="act(host ? 'cancel' : 'leave')">{{ host ? '取消拼单' : '退出拼单' }}</UiButton>
-      </view>
-      <view v-if="group.money" class="group-summary">
-        <AmountSummary :subtotal="group.money.itemsAmountCents" :shipping="group.money.deliveryFeeCents" :saving="group.money.discountCents" />
-        <image class="summary-trim" src="/static/icons/d931e.svg" mode="scaleToFill" />
-      </view>
       </template>
+      <EmptyState v-else title="登录后查看我的拼单" description="也可以先输入室友的口令查看邀请" icon="bagGreen"><UiButton class="primary-button" @click="session.ensure()">去登录</UiButton></EmptyState>
     </view>
-    <template v-if="group && !invite" #footer>
-      <ActionBar>
-        <view v-if="group.money"><text class="muted label">合计 </text><text class="total-price">{{ formatPrice(group.money.totalCents) }}</text><text class="muted fee">含配送费 {{ formatPrice(group.money.deliveryFeeCents) }}</text></view>
-        <text v-else class="muted label">选购有效商品后确认金额</text>
-        <UiButton v-if="group.allowedActions.includes('view_order') && group.orderId" class="primary-button" @click="openPage('order/detail?id=' + group.orderId)">查看订单</UiButton>
-        <UiButton v-else-if="group.status === 'cancelled' || group.status === 'expired'" class="primary-button" @click="startNewGroup">发起新拼单</UiButton>
-        <UiButton v-else class="primary-button" :disabled="!ready || busy" @click="shop.beginCheckout('group')">{{ !editable ? '拼单已锁定或结束' : ready ? '确认拼单 · 去结算' : host ? '等待成员选购' : '由发起人结算' }}</UiButton>
-      </ActionBar>
-    </template>
+    <template #footer><view class="hub-footer"><view class="footer-copy"><text class="footer-title">和室友一起选零食</text><text>自己做主，邀请室友一起省</text></view><UiButton class="create-group" @click="create">发起拼单</UiButton></view></template>
   </PageShell>
 </template>
 
 <style scoped lang="scss">
-@use "../../styles/tokens" as theme;
-.group-content { padding-bottom: 16px; }
-.group-ticket { isolation: isolate; position: relative; display: flex; flex-direction: column; gap: 7px; padding: 16px 17px; color: white; }
-.ticket-back { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
-.group-kicker { font-size: 10px; color: theme.$color-accent; }
-.group-title { font-size: 23px; font-weight: 700; }
-.group-pair { color: #E4ECD9; font-size: 12px; flex-wrap: wrap; }
-.clock, .group-status, .members { display: flex; align-items: center; gap: 6px; border-radius: 9px; padding: 5px 8px; background: #396C4D; min-width: 0; }
-.members { font-size: 11px; flex-wrap: wrap; }
-.group-pair button { min-height: 36px; font-size: 11px; }
-.rule { height: 2px; width: 100%; }
-.summary-trim { display: block; width: 100%; height: 8px; }
-.fee { display: block; font-size: 10px; }
+.group-hub { background: #F9FAF6; color: #1A1C1A; }
+.group-hub :deep(.app-header) { min-height: 56px; padding: 6px 16px; color: #09361F; }
+.group-hub :deep(.app-header .title) { font-weight: 500; letter-spacing: -.45px; }
+.group-hub :deep(.app-header .back) { margin-left: -8px; }
+.hub-back { width: 22px; height: 22px; }
+.hub-rules { padding: 4px 8px; border-radius: 8px; font-size: 14px; line-height: 20px; color: #414942; }
+.hub-content { display: flex; flex-direction: column; gap: 16px; padding: 8px 16px 36px; }
+.invitation-entry { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 18px; background: #234D34; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.invitation-entry::before { content: ''; position: absolute; z-index: -1; right: -24px; top: -24px; width: 96px; height: 96px; border-radius: 50%; background: rgba(212,237,121,.1); pointer-events: none; }
+.entry-label { display: flex; align-items: center; gap: 8px; color: #D4ED79; font-size: 12px; line-height: 18px; letter-spacing: .3px; }
+.entry-label image { flex: none; width: 18px; height: 18px; }
+.entry-input { display: flex; align-items: center; gap: 8px; padding: 7px 7px 7px 12px; border: 1px solid rgba(255,255,255,.15); border-radius: 12px; background: rgba(255,255,255,.1); }
+.entry-input input { flex: 1; min-width: 0; height: 24px; color: white; font-size: 14px; line-height: 20px; background: transparent; }
+.preview-button { flex: none; padding: 8px 16px; border-radius: 8px; color: #171E00; background: #D4ED79; font-size: 14px; line-height: 18px; }
+.scan-invitation { align-self: flex-start; color: #D4ED79; font-size: 12px; }
+.group-section { display: flex; flex-direction: column; gap: 16px; }
+.hub-section-title { padding-top: 4px; font-size: 18px; font-weight: 500; line-height: 24px; }
+.history .hub-section-title { padding-top: 8px; }
+.group-cards { display: flex; flex-direction: column; gap: 12px; }
+.more-groups { align-self: center; padding: 10px; font-size: 12px; color: #234D34; }
+.hub-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: rgba(255,255,255,.95); box-shadow: 0 -4px 20px rgba(9,54,31,.06); }
+.footer-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; color: #414942; font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.footer-title { color: #1A1C1A; font-size: 14px; line-height: 20px; }
+.create-group { flex: none; padding: 12px 20px; border-radius: 999px; background: #234D34; color: white; font-size: 14px; line-height: 18px; }
+.group-hub :deep(.empty-state) { min-height: 200px; }
+@media (max-width: 355px) { .entry-input { gap: 6px; padding-left: 10px; } .entry-input input { font-size: 12px; } .preview-button { padding-inline: 12px; } .hub-footer { gap: 8px; } .create-group { padding-inline: 16px; } }
 </style>

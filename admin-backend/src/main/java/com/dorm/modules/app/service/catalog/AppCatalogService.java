@@ -21,8 +21,18 @@ public class AppCatalogService {
     }
 
     public AppCatalogDtos.ProductPage products(
-            String categoryId, String keyword, int page, int pageSize) {
-        return toProductPage(service.products(categoryId, keyword, page, pageSize));
+            String categoryId,
+            String keyword,
+            AppCatalogDtos.SortBy sortBy,
+            int page,
+            int pageSize) {
+        return toProductPage(
+                service.products(
+                        categoryId,
+                        keyword,
+                        CatalogModels.ProductSort.valueOf(sortBy.name()),
+                        page,
+                        pageSize));
     }
 
     public AppCatalogDtos.ProductDetail detail(long productId) {

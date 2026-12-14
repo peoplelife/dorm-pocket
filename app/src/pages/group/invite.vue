@@ -71,7 +71,7 @@ async function share(icon: string) {
   catch { uni.showToast({ title: '海报未保存，请检查相册权限或浏览器下载设置', icon: 'none' }) }
   finally { saving.value = false }
 }
-function viewGroup() { if (group.value) uni.redirectTo({ url: '/pages/group/index?id=' + group.value.id }) }
+function viewGroup() { if (group.value) uni.redirectTo({ url: '/pages/group/detail?id=' + group.value.id }) }
 function startNewGroup() { uni.redirectTo({ url: '/pages/group/create' }) }
 function stop() { visible = false; ++generation; clearInterval(timer); clearTimeout(poll) }
 watch(() => session.user?.id, () => { group.value = null; stop() })

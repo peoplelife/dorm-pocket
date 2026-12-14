@@ -25,6 +25,7 @@ public class AppOpenApiConfiguration {
                     "POST /v1/app/auth/logout",
                     "POST /v1/app/auth/sms-codes",
                     "POST /v1/app/auth/sms-login",
+                    "POST /v1/app/auth/password-reset",
                     "POST /v1/app/variants/batch-query",
                     "GET /v1/app/shop",
                     "GET /v1/app/categories",

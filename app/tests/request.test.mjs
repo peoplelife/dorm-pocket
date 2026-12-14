@@ -1,7 +1,82 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { execFileSync } from 'node:child_process'
 
 const envelope = (data, code = 0, message = '成功') => ({ code, data, message, success: code === 0, traceId: 'trace-1', timestamp: new Date().toISOString(), details: null })
+
+test('failed requests log useful diagnostics without credentials while expected and hidden errors keep their feedback rules', async t => {
+  const { request, resetSession, showError } = await import('../src/api/request.ts')
+  const logs = [], toasts = []
+  t.mock.method(console, 'error', (...args) => logs.push(args))
+  resetSession('private-session-token')
+  const page = { route: 'pages/settings/phone' }
+  globalThis.getCurrentPages = () => [page]
+  t.after(() => { delete globalThis.getCurrentPages; resetSession() })
+  globalThis.uni = { showLoading() {}, hideLoading() {}, showToast: options => toasts.push(options.title), request(options) {
+    options.success({ statusCode: 400, data: { ...envelope(null, 40001, '请求参数不正确'), debugPassword: 'raw-response-secret' }, header: {} })
+  } }
+  await assert.rejects(request('/account/phone?code=query-secret#fragment-secret', { method: 'PATCH', data: { currentPassword: 'private-password', code: '001234', phone: '13800000000' } }), error => {
+    showError(error)
+    return error.code === 40001
+  })
+  assert.deepEqual(logs, [['[App API] 请求失败', { method: 'PATCH', path: '/account/phone', status: 400, code: 40001, message: '请求参数不正确', traceId: 'trace-1' }]])
+  assert.deepEqual(toasts, ['请求参数不正确'])
+  for (const secret of ['private-session-token', 'private-password', '001234', '13800000000', 'query-secret', 'fragment-secret', 'raw-response-secret']) assert.ok(!JSON.stringify(logs).includes(secret))
+
+  globalThis.uni.request = options => options.success({ statusCode: 404, data: envelope(null, 40401, '不存在'), header: {} })
+  await assert.rejects(request('/group-invitations/private-invite-code/join', { method: 'POST', expectedErrorCodes: [40401] }))
+  assert.equal(logs.at(-1)[1].path, '/group-invitations/:invitationCode/join')
+  globalThis.uni.request = options => { globalThis.getCurrentPages = () => [{ route: 'pages/home/index' }]; options.success({ statusCode: 404, data: envelope(null, 40401, '不存在'), header: {} }) }
+  await assert.rejects(request('/orders/submissions/private-submission-key'))
+  assert.equal(logs.at(-1)[1].path, '/orders/submissions/:submissionKey')
+  assert.equal(logs.length, 3)
+  assert.deepEqual(toasts, ['请求参数不正确'])
+})
+
+test('diagnostics cover malformed responses, network failures, synchronous errors and local backoff without logging raw failures', async t => {
+  const { request } = await import('../src/api/request.ts')
+  const logs = []
+  t.mock.method(console, 'error', (...args) => logs.push(args))
+  globalThis.uni = { showLoading() {}, hideLoading() {}, showToast() {}, request(options) {
+    options.success({ statusCode: 502, data: '<html>private-proxy-secret</html>', header: { 'X-Trace-Id': 'proxy-trace' } })
+  } }
+  await assert.rejects(request('/malformed'))
+  assert.deepEqual(logs.at(-1)[1], { method: 'GET', path: '/malformed', status: 502, code: 'INVALID_RESPONSE', message: '服务响应格式异常，请稍后重试', traceId: 'proxy-trace' })
+  globalThis.uni.request = options => options.fail({ errMsg: 'request:fail timeout private-network-secret' })
+  await assert.rejects(request('/network-timeout'))
+  assert.equal(logs.at(-1)[1].code, 'REQUEST_TIMEOUT')
+  assert.equal(logs.at(-1)[1].status, 0)
+  globalThis.uni.request = options => options.fail({ errMsg: 'request:fail private-network-secret' })
+  await assert.rejects(request('/network-failure'))
+  assert.equal(logs.at(-1)[1].code, 'NETWORK_ERROR')
+  globalThis.uni.request = () => { throw Error('private-sync-secret') }
+  await assert.rejects(request('/synchronous'))
+  assert.deepEqual(logs.at(-1)[1], { method: 'GET', path: '/synchronous', status: 0, code: 'CLIENT_ERROR', message: '操作未完成，请稍后再试', traceId: '' })
+  let requests = 0
+  globalThis.uni.request = options => { ++requests; options.success({ statusCode: 429, data: envelope(null, 42901, '稍后重试'), header: { 'Retry-After': '60' } }) }
+  await assert.rejects(request('/diagnostic-backoff'))
+  await assert.rejects(request('/diagnostic-backoff'))
+  assert.equal(requests, 1)
+  assert.equal(logs.length, 6)
+  assert.equal(logs.at(-1)[1].status, 429)
+  assert.equal(logs.at(-1)[1].code, 42901)
+  for (const secret of ['private-proxy-secret', 'private-network-secret', 'private-sync-secret']) assert.ok(!JSON.stringify(logs).includes(secret))
+})
+
+test('production requests preserve error feedback without development console diagnostics', () => {
+  execFileSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e', `
+    import assert from 'node:assert/strict'
+    globalThis.__DORM_CONFIG__ = { mode: 'production', platform: 'h5', isWeb: true, apiBaseUrl: '/api/v1/app' }
+    console.error = () => { throw new Error('Production diagnostics must be disabled') }
+    let toast = ''
+    globalThis.uni = { showLoading() {}, hideLoading() {}, showToast(options) { toast = options.title }, request(options) {
+      options.success({ statusCode: 400, data: { code: 40001, success: false, message: '请求参数不正确', data: null, traceId: 'production-trace', timestamp: new Date().toISOString(), details: null }, header: {} })
+    } }
+    const { request } = await import('./src/api/request.ts')
+    await assert.rejects(request('/account'), error => error.code === 40001)
+    assert.equal(toast, '请求参数不正确')
+  `], { cwd: new URL('../', import.meta.url), encoding: 'utf8' })
+})
 
 test('H5 sends Bearer and client type without cookie credentials and unwraps the new Result', async () => {
   const { request, resetSession } = await import('../src/api/request.ts')
@@ -77,7 +152,7 @@ test('timeouts, expected not-found controls, backoff and synchronous transport e
 })
 
 
-test('all 35 API functions use the new controller routes and preserve new DTO bodies without field mapping', async () => {
+test('all 38 API functions use the new controller routes and preserve new DTO bodies without field mapping', async () => {
   const auth = await import('../src/api/auth.ts'), address = await import('../src/api/address.ts'), catalog = await import('../src/api/catalog.ts'), group = await import('../src/api/group.ts'), order = await import('../src/api/order.ts'), shop = await import('../src/api/store.ts'), payment = await import('../src/api/payment.ts'), refund = await import('../src/api/refund.ts')
   const register = { username: 'student_1', password: 'a long real password', nickname: '同学', acceptedTerms: true }
   const quote = { mode: 'individual', addressId: '3', items: [{ variantId: '4', quantity: 2 }] }
@@ -90,6 +165,8 @@ test('all 35 API functions use the new controller routes and preserve new DTO bo
     [() => auth.sendSmsCode({ phone: '13800000000', purpose: 'login' }), 'POST', '/auth/sms-codes', { phone: '13800000000', purpose: 'login' }],
     [() => auth.smsLogin({ phone: '13800000000', challengeId: 'c', code: '000123', acceptedTerms: true }), 'POST', '/auth/sms-login', { phone: '13800000000', challengeId: 'c', code: '000123', acceptedTerms: true }],
     [() => auth.bindPhone({ phone: '13800000000', challengeId: 'b', code: '001234', currentPassword: 'p' }), 'PUT', '/account/phone', { phone: '13800000000', challengeId: 'b', code: '001234', currentPassword: 'p' }],
+    [() => auth.changePhone({ phone: '13900000000', challengeId: 'c', code: '001234', currentPassword: ' p ' }), 'PATCH', '/account/phone', { phone: '13900000000', challengeId: 'c', code: '001234', currentPassword: ' p ' }],
+    [() => auth.resetPassword({ phone: '13800000000', challengeId: 'r', code: '000123', newPassword: ' a new long password ' }), 'POST', '/auth/password-reset', { phone: '13800000000', challengeId: 'r', code: '000123', newPassword: ' a new long password ' }],
     [() => shop.getStore({ loading: false }), 'GET', '/shop'],
     [() => address.getAddresses(), 'GET', '/account/addresses'],
     [() => address.createAddress({ buildingName: '新楼', recipientName: '同学', recipientPhone: '13800000000' }), 'POST', '/account/addresses', { buildingName: '新楼', recipientName: '同学', recipientPhone: '13800000000' }],
@@ -100,6 +177,7 @@ test('all 35 API functions use the new controller routes and preserve new DTO bo
     [() => catalog.getProduct({ productId: '4' }), 'GET', '/products/4'],
     [() => catalog.batchQueryVariants({ variantIds: ['4', '5'] }), 'POST', '/variants/batch-query', { variantIds: ['4', '5'] }],
     [() => group.createGroup({ addressId: '3' }), 'POST', '/groups', { addressId: '3' }],
+    [() => group.getGroups({ scope: 'history', page: 2, pageSize: 20 }), 'GET', '/groups?scope=history&page=2&pageSize=20'],
     [() => group.getGroup({ groupId: '5' }), 'GET', '/groups/5'],
     [() => group.previewInvite({ invitationCode: 'a/b' }), 'GET', '/group-invitations/a%2Fb'],
     [() => group.joinGroup({ invitationCode: 'a/b' }), 'POST', '/group-invitations/a%2Fb/join'],
@@ -118,7 +196,7 @@ test('all 35 API functions use the new controller routes and preserve new DTO bo
     [() => refund.createRefund({ orderId: '6', reason: '退款原因' }), 'POST', '/orders/6/refund-requests', { reason: '退款原因' }],
     [() => refund.getRefund({ refundRequestId: '8' }), 'GET', '/refund-requests/8'],
   ]
-  assert.equal(cases.length, 35)
+  assert.equal(cases.length, 38)
   let call
   globalThis.uni = { showLoading() {}, hideLoading() {}, showToast() {}, request(options) { call = options; options.success({ statusCode: 200, data: envelope(null), header: {} }) } }
   for (const [invoke, method, path, body, submissionKey] of cases) {

@@ -19,6 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.*;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 @Service
 public class AccountService {
@@ -149,9 +150,15 @@ public class AccountService {
 
     public SmsCodeResult sendSms(SmsCodeCommand request, Long id, String source) {
         String phone = phone(request.phone()), purpose = request.purpose();
-        if (!List.of("login", "bind_phone", "set_password").contains(purpose))
+        if (!List.of("login", "bind_phone", "set_password", "change_phone", "reset_password")
+                .contains(purpose))
             throw BusinessException.field("purpose", "验证码用途不正确");
+        if ("reset_password".equals(purpose)) {
+            // Send the same response for registered and unknown numbers; never create an account.
+            return sms.send(phone, purpose, null, source, credentialStamp(accounts.phone(phone)));
+        }
         Long owner = null;
+        String stamp = null;
         if (!"login".equals(purpose)) {
             if (id == null) throw BusinessException.of(BusinessFailure.SESSION_EXPIRED);
             var row = tx.execute(status -> active(accounts.lock(id)));
@@ -160,9 +167,16 @@ public class AccountService {
             if ("set_password".equals(purpose)
                     && (row.passwordHash() != null || !phone.equals(row.phone())))
                 throw BusinessException.of(BusinessFailure.ACCOUNT_ALREADY_CONFIGURED);
+            if ("change_phone".equals(purpose)) {
+                if (row.phone() == null)
+                    throw BusinessException.field("phone", "请先完成首次手机号绑定");
+                stamp = credentialStamp(row);
+            }
             owner = id;
         }
-        return sms.send(phone, purpose, owner, source);
+        return stamp == null
+                ? sms.send(phone, purpose, owner, source)
+                : sms.send(phone, purpose, owner, source, stamp);
     }
 
     public SmsLoginResult smsLogin(SmsLoginCommand request, String client) {
@@ -192,6 +206,9 @@ public class AccountService {
                         customer = accounts.lock(row.id);
                     } else customer = accounts.lock(customer.id());
                     active(customer);
+                    // A phone change may commit while this login waits for the customer lock.
+                    if (!phone.equals(customer.phone()))
+                        throw BusinessException.of(BusinessFailure.INVALID_VERIFICATION_CODE);
                     var session = issue(customer, client);
                     return new SmsLoginResult(
                             session.customer(),
@@ -229,6 +246,70 @@ public class AccountService {
         } catch (DuplicateKeyException error) {
             throw BusinessException.of(BusinessFailure.PHONE_TAKEN);
         }
+    }
+
+    public void changePhone(long id, ChangePhoneCommand request) {
+        String phone = phone(request.phone());
+        var initial = tx.execute(status -> active(accounts.lock(id)));
+        if (initial.phone() == null || phone.equals(initial.phone()))
+            throw BusinessException.field("phone", "请填写与当前绑定号码不同的新手机号");
+        String stamp = credentialStamp(initial);
+        if (initial.passwordHash() != null) {
+            if (request.oldChallengeId() != null || request.oldCode() != null)
+                throw BusinessException.of(BusinessFailure.INVALID_INPUT);
+            if (!passwords.matches(request.currentPassword(), initial.passwordHash()))
+                throw BusinessException.of(BusinessFailure.INVALID_CREDENTIALS);
+        } else {
+            if (request.currentPassword() != null)
+                throw BusinessException.of(BusinessFailure.INVALID_INPUT);
+            sms.verify(request.oldChallengeId(), initial.phone(), "change_phone", id,
+                    request.oldCode(), stamp);
+        }
+        sms.verify(request.challengeId(), phone, "change_phone", id, request.code(), stamp);
+        try {
+            tx.executeWithoutResult(status -> {
+                var current = active(accounts.lock(id));
+                if (!Objects.equals(stamp, credentialStamp(current)))
+                    throw BusinessException.of(BusinessFailure.INVALID_VERIFICATION_CODE);
+                var now = now();
+                accounts.bind(id, phone, now);
+                accounts.revokeAll(id, now);
+            });
+        } catch (DuplicateKeyException error) {
+            throw BusinessException.of(BusinessFailure.PHONE_TAKEN);
+        }
+    }
+
+    public void resetPassword(ResetPasswordCommand request) {
+        String phone = phone(request.phone());
+        passwords.validateNew(request.newPassword());
+        var initial = accounts.phone(phone);
+        String stamp = credentialStamp(initial);
+        sms.verify(request.challengeId(), phone, "reset_password", null, request.code(), stamp);
+        if (!resettable(initial))
+            throw BusinessException.of(BusinessFailure.INVALID_VERIFICATION_CODE);
+        if (passwords.matches(request.newPassword(), initial.passwordHash()))
+            throw BusinessException.field("newPassword", "新密码不能与旧密码相同");
+        String hash = passwords.encode(request.newPassword());
+        tx.executeWithoutResult(status -> {
+            var current = accounts.lock(initial.id());
+            if (!resettable(current) || !Objects.equals(stamp, credentialStamp(current)))
+                throw BusinessException.of(BusinessFailure.INVALID_VERIFICATION_CODE);
+            var now = now();
+            accounts.password(current.id(), current.username(), hash, now);
+            accounts.revokeAll(current.id(), now);
+        });
+    }
+
+    private static boolean resettable(CustomerEntity row) {
+        return row != null && "active".equals(row.status())
+                && row.phone() != null && row.username() != null && row.passwordHash() != null;
+    }
+
+    private static String credentialStamp(CustomerEntity row) {
+        if (row == null) return Tokens.digestHex("unregistered account");
+        return Tokens.digestHex(row.id() + "\n" + row.username() + "\n" + row.passwordHash()
+                + "\n" + row.phone() + "\n" + row.status() + "\n" + row.updatedAt());
     }
 
     private LoginResult issue(CustomerEntity row, String client) {

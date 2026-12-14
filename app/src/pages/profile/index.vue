@@ -25,6 +25,7 @@ const shortcuts = [
 ] as const
 const links = [
   { title: '收货地址', detail: '管理你的宿舍地址', icon: 'pin', action: () => shop.chooseAddress() },
+  { title: '宿舍拼单', detail: '查看当前和历史拼单', icon: 'bagGreen', action: () => openPage('group/index') },
   { title: '联系校园客服', detail: '有问题，随时找我', icon: 'headset', action: () => showPreview('校园客服', shop.store?.supportContact || '暂未配置客服联系方式') },
 ]
 </script>

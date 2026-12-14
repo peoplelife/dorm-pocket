@@ -5,6 +5,22 @@ import java.util.List;
 public final class CatalogModels {
     private CatalogModels() {}
 
+    public enum ProductSort {
+        DEFAULT("default"),
+        SALES("sales"),
+        GROUP_PRICE("group_price");
+
+        private final String value;
+
+        ProductSort(String value) {
+            this.value = value;
+        }
+
+        public String value() {
+            return value;
+        }
+    }
+
     public record Category(String id, String name, String iconUrl) {}
 
     public record Variant(

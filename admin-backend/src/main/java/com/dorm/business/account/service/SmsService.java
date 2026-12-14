@@ -32,13 +32,19 @@ public class SmsService {
 
     public AccountModels.SmsCodeResult send(
             String phone, String purpose, Long customer, String source) {
+        return send(phone, purpose, customer, source, null);
+    }
+
+    public AccountModels.SmsCodeResult send(
+            String phone, String purpose, Long customer, String source, String credentialStamp) {
         SmsSender sender = senders.getIfAvailable();
         if (sender == null) throw BusinessException.of(BusinessFailure.FEATURE_UNAVAILABLE);
         store.reserveSend(phone, source);
         String id = UUID.randomUUID().toString(), code = Tokens.code();
         Instant expiry = Instant.now().plusSeconds(settings.getSmsLifetimeSeconds());
         var challenge =
-                new SmsStore.Challenge(id, phone, purpose, customer, hashes.encode(code), expiry);
+                new SmsStore.Challenge(
+                        id, phone, purpose, customer, hashes.encode(code), expiry, credentialStamp);
         store.pending(challenge);
         try {
             sender.send(phone, purpose, code);
@@ -52,6 +58,12 @@ public class SmsService {
     }
 
     public void verify(String id, String phone, String purpose, Long customer, String code) {
+        verify(id, phone, purpose, customer, code, null);
+    }
+
+    public void verify(
+            String id, String phone, String purpose, Long customer, String code,
+            String credentialStamp) {
         try {
             UUID.fromString(id);
         } catch (Exception error) {
@@ -64,7 +76,8 @@ public class SmsService {
                 || !challenge.expiresAt().isAfter(Instant.now())
                 || !challenge.phone().equals(phone)
                 || !challenge.purpose().equals(purpose)
-                || !Objects.equals(challenge.customerId(), customer))
+                || !Objects.equals(challenge.customerId(), customer)
+                || !Objects.equals(challenge.credentialStamp(), credentialStamp))
             throw BusinessException.of(BusinessFailure.INVALID_VERIFICATION_CODE);
         if (!hashes.matches(code, challenge.hash())) {
             store.wrong(challenge);

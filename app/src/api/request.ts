@@ -121,6 +121,18 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const origin = typeof getCurrentPages === 'function' ? getCurrentPages().at(-1) : undefined
   try { return await executeRequest<T>(path, options) }
   catch (error) {
+    if (config.mode !== 'production') {
+      // 只记录定位字段；不输出凭证、请求/响应正文，路径中的邀请码和提交键也不记录。
+      const safePath = path.split(/[?#]/, 1)[0]
+        .replace(/^(\/group-invitations\/)[^/]+/, '$1:invitationCode')
+        .replace(/^(\/orders\/submissions\/)[^/]+/, '$1:submissionKey')
+      const apiError = error instanceof ApiError ? error : undefined
+      console.error('[App API] 请求失败', {
+        method: options.method ?? 'GET', path: safePath,
+        status: apiError?.status ?? 0, code: apiError?.code ?? 'CLIENT_ERROR',
+        message: apiError?.message || '操作未完成，请稍后再试', traceId: apiError?.traceId ?? '',
+      })
+    }
     const expected = error instanceof ApiError && typeof error.code === 'number' && options.expectedErrorCodes?.includes(error.code)
     const hidden = origin && getCurrentPages().at(-1) !== origin
     if (expected || hidden) {

@@ -31,14 +31,27 @@ public class CatalogService {
     }
 
     public ProductPage products(String categoryId, String keyword, int page, int pageSize) {
+        return products(categoryId, keyword, ProductSort.DEFAULT, page, pageSize);
+    }
+
+    public ProductPage products(
+            String categoryId, String keyword, ProductSort sortBy, int page, int pageSize) {
         if (page < 1 || pageSize < 1 || pageSize > 50)
             throw new BusinessException(BusinessFailure.INVALID_INPUT, "分页范围不正确");
+        if (sortBy == null)
+            throw new BusinessException(BusinessFailure.INVALID_INPUT, "商品排序方式不正确");
         Long category = categoryId == null ? null : BusinessIds.parse(categoryId);
         String search = keyword == null ? null : keyword.trim();
         if (search != null && search.length() > 80)
             throw new BusinessException(BusinessFailure.INVALID_INPUT, "搜索词最多80字符");
         if (search != null && search.isEmpty()) search = null;
-        var products = mapper.products(category, search, pageSize, (long) (page - 1) * pageSize);
+        var products =
+                mapper.products(
+                        category,
+                        search,
+                        sortBy.value(),
+                        pageSize,
+                        (long) (page - 1) * pageSize);
         var variants =
                 products.isEmpty()
                         ? List.<VariantRow>of()

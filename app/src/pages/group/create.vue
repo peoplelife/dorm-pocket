@@ -73,7 +73,7 @@ async function create() {
   } catch (cause) {
     if (!(cause instanceof ApiError)) showError(cause)
     // 已收到新团ID时保留这次创建，商品写入失败也不能再次开团。
-    if (createdId && session.user?.id === owner) uni.redirectTo({ url: '/pages/group/index?id=' + createdId })
+    if (createdId && session.user?.id === owner) uni.redirectTo({ url: '/pages/group/detail?id=' + createdId })
   } finally { submitting.value = false }
 }
 onShow(() => { void load() })

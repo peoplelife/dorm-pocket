@@ -18,6 +18,16 @@ public class AppGroupService {
         return toCreated(service.create(customerId, addressId));
     }
 
+    public AppGroupDtos.Page page(long customerId, String scope, int page, int size) {
+        var value = service.page(customerId, scope, page, size);
+        return new AppGroupDtos.Page(value.items().stream().map(item -> new AppGroupDtos.Summary(
+                item.id(), item.status(), item.isHost(), item.hostNickname(), item.buildingName(),
+                item.room(), item.minMembers(), item.maxMembers(), item.memberCount(),
+                item.expiresAt(), item.createdAt(), item.orderId(), item.itemCount(),
+                item.previewImageUrls(), toMoney(item.money()))).toList(),
+                value.page(), value.pageSize(), value.total());
+    }
+
     public AppGroupDtos.Detail detail(long customerId, long groupId, String clientType) {
         return toDetail(service.detail(customerId, groupId, clientType));
     }

@@ -9,7 +9,7 @@ import { useShopStore } from '@/stores/shop'
 import AppHeader from './AppHeader.vue'
 import PageShell from './PageShell.vue'
 import SnackBanner from './SnackBanner.vue'
-import { openTab, showPreview } from '@/utils/navigation'
+import { openPage, openTab, showPreview } from '@/utils/navigation'
 
 const props = defineProps<{ mode: 'login' | 'register' }>()
 const registering = computed(() => props.mode === 'register')
@@ -158,6 +158,7 @@ async function submit() {
           </view>
         </view>
         </template>
+        <UiButton v-if="!registering && !smsMode" class="text-button forgot-password" @click="openPage('settings/reset-password')">忘记密码？</UiButton>
         <view v-if="registering || smsMode" class="consent">
           <UiButton class="consent-toggle" :aria-pressed="accepted" @click="accepted = !accepted"><text class="check" :class="{ accepted }">{{ accepted ? '✓' : '' }}</text><text>我已阅读并同意</text></UiButton>
           <UiButton class="text-button" @click="showPreview('用户协议', shop.store?.userAgreementUrl || '协议链接尚未配置，请联系经营者确认。')">《用户协议》</UiButton>
@@ -186,6 +187,7 @@ async function submit() {
 .field-box:focus-within { border-color: theme.$color-primary; }
 .field-box input { min-width: 0; flex: 1; min-height: 46px; font-size: 13px; }
 .reveal { flex: none; }
+.forgot-password { align-self: flex-end; margin-top: -8px; min-height: 32px; }
 .consent { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .consent-toggle { display: flex; align-items: center; gap: 7px; min-height: 41px; font-size: 11px; color: theme.$color-primary; }
 .consent > .text-button { font-size: 11px; min-height: 41px; }

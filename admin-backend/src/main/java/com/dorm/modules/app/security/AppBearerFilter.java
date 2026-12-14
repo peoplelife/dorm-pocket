@@ -46,6 +46,7 @@ public class AppBearerFilter extends OncePerRequestFilter {
                                 "/v1/app/auth/logout",
                                 "/v1/app/auth/sms-codes",
                                 "/v1/app/auth/sms-login",
+                                "/v1/app/auth/password-reset",
                                 "/v1/app/variants/batch-query")
                         .contains(path)) return true;
         return "GET".equals(method)

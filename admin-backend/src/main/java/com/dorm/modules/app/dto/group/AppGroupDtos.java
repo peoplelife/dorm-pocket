@@ -12,6 +12,31 @@ import java.util.List;
 public final class AppGroupDtos {
     private AppGroupDtos() {}
 
+    @Schema(name = "AppGroupSummary")
+    public record Summary(
+            @Schema(description = "拼单ID，十进制字符串") String id,
+            @Schema(description = "有效状态：open/locked/completed/cancelled/expired") String status,
+            @Schema(description = "当前用户是否发起人") boolean isHost,
+            @Schema(description = "发起人当前昵称") String hostNickname,
+            @Schema(description = "建团楼栋文字快照") String buildingName,
+            @Schema(description = "房间快照；非发起人或未填写时null", nullable = true) String room,
+            @Schema(description = "最低成团人数快照") int minMembers,
+            @Schema(description = "成员人数上限快照") int maxMembers,
+            @Schema(description = "当前未退出成员数，含发起人") int memberCount,
+            @Schema(description = "选购截止时间，UTC") Instant expiresAt,
+            @Schema(description = "创建时间，UTC") Instant createdAt,
+            @Schema(description = "已生成订单ID，否则null", nullable = true) String orderId,
+            @Schema(description = "在团成员选购的商品总件数") int itemCount,
+            @Schema(description = "最多两张不重复的商品图片，无图片时空数组") List<String> previewImageUrls,
+            @Schema(description = "开放且可计算时的预计金额，其余null，金额为整数分", nullable = true) Money money) {}
+
+    @Schema(name = "AppGroupPage")
+    public record Page(
+            @Schema(description = "本页拼单摘要") List<Summary> items,
+            @Schema(description = "页码，从1开始") int page,
+            @Schema(description = "每页条数，1～50") int pageSize,
+            @Schema(description = "当前筛选下本人在团记录总数") long total) {}
+
     @Schema(name = "AppGroupCreateRequest")
     public record CreateRequest(
             @Schema(description = "发起人本人常用地址ID", requiredMode = Schema.RequiredMode.REQUIRED)

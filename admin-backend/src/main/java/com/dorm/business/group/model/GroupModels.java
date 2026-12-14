@@ -37,6 +37,16 @@ public final class GroupModels {
     public record Money(
             int itemsAmountCents, int discountCents, int deliveryFeeCents, int totalCents) {}
 
+    public record Summary(
+            String id, String status, boolean isHost, String hostNickname,
+            String buildingName, String room, int minMembers, int maxMembers, int memberCount,
+            Instant expiresAt, Instant createdAt, String orderId, int itemCount,
+            List<String> previewImageUrls, Money money) {}
+
+    public record Page(List<Summary> items, int page, int pageSize, long total) {}
+
+    public record Overview(long groupId, String hostNickname, int memberCount, Long orderId) {}
+
     public record Detail(
             String id,
             String status,
@@ -68,6 +78,7 @@ public final class GroupModels {
     public record MemberView(long id, long customerId, String nickname, LocalDateTime joinedAt) {}
 
     public record ItemView(
+            long groupId,
             long memberId,
             long customerId,
             String nickname,

@@ -1,10 +1,27 @@
 <script setup lang="ts">
+import { getCurrentInstance, nextTick, onMounted, onUpdated, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
 import BottomNav from './BottomNav.vue'
+import FloatingAssistant from './FloatingAssistant.vue'
 
 defineProps<{
   tab?: 'home' | 'category' | 'cart' | 'profile'
   headerBackground?: string
 }>()
+
+const instance = getCurrentInstance()
+const footerHeight = ref(0)
+function measureFooter() {
+  void nextTick(() => {
+    uni.createSelectorQuery().in(instance?.proxy).select('.page-dock').boundingClientRect(result => {
+      const rect = result as { height?: number } | null
+      footerHeight.value = Math.ceil(rect?.height || 0)
+    }).exec()
+  })
+}
+onMounted(measureFooter)
+onUpdated(measureFooter)
+onShow(measureFooter)
 </script>
 
 <template>
@@ -18,6 +35,7 @@ defineProps<{
       <slot name="footer" />
       <BottomNav v-if="tab" :active="tab" />
     </view>
+    <FloatingAssistant :footer-height="footerHeight" @viewport-change="measureFooter" />
   </view>
 </template>
 

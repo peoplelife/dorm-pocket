@@ -115,3 +115,54 @@ test('40101 and anonymous guards preserve order/group/invitation route options i
     }
   `], { cwd: new URL('../', import.meta.url), encoding: 'utf8' })
 })
+
+for (const scenario of [
+  { name: 'phone rebinding', method: 'changePhone', path: '/account/phone', body: { phone: '13800000002', challengeId: 'new-phone-challenge', code: '001234', currentPassword: 'current password text' } },
+  { name: 'SMS password reset', method: 'resetPassword', path: '/auth/password-reset', body: { phone: '13800000000', challengeId: 'reset-challenge', code: '001234', newPassword: 'new password text' } },
+]) {
+  test(`${scenario.name} clears a revoked session only after success and cannot clear a newer login`, async () => {
+    const { createPinia, setActivePinia } = await import('pinia')
+    const { useSessionStore } = await import('../src/stores/session.ts')
+    const records = new Map()
+    const expiresAt = new Date(Date.now() + 60000).toISOString()
+    const secondCustomer = { ...customer, id: '22', username: 'second_1', hasPassword: true }
+    let pending
+    globalThis.getCurrentPages = () => []
+    const result = (options, data, statusCode = 200, code = 0) => options.success({ statusCode, data: { code, data, message: '校验结果', success: code === 0, traceId: 'account-security', timestamp: new Date().toISOString(), details: null }, header: {} })
+    globalThis.uni = {
+      getStorageSync: key => records.get(key), setStorageSync: (key, value) => records.set(key, value), removeStorageSync: key => records.delete(key),
+      showLoading() {}, hideLoading() {}, showToast() {},
+      request(options) {
+        if (options.url.endsWith('/auth/sms-login')) return result(options, { customer, isNewCustomer: false, sessionToken: 'old-session-token', expiresAt })
+        if (options.url.endsWith('/auth/login')) return result(options, { customer: secondCustomer, sessionToken: 'new-session-token', expiresAt })
+        if (options.url.endsWith(scenario.path)) { pending = options; return }
+        assert.fail('unexpected request: ' + options.url)
+      },
+    }
+    setActivePinia(createPinia())
+    const session = useSessionStore()
+    const loginOriginal = () => session.smsLogin({ phone: customer.phone, challengeId: 'login-challenge', code: '001234', acceptedTerms: true })
+    await loginOriginal()
+
+    const failed = session[scenario.method](scenario.body)
+    result(pending, null, 400, 40001)
+    await assert.rejects(failed, error => error.code === 40001)
+    assert.equal(session.user.id, customer.id)
+    assert.equal(JSON.parse(records.get(key)).sessionToken, 'old-session-token')
+
+    const succeeded = session[scenario.method](scenario.body)
+    result(pending, null)
+    await succeeded
+    assert.equal(session.user, null)
+    assert.equal(records.has(key), false)
+
+    await loginOriginal()
+    const lateSuccess = session[scenario.method](scenario.body)
+    await session.login('second_1', 'current password text')
+    result(pending, null)
+    await lateSuccess
+    assert.equal(session.user.id, '22')
+    assert.equal(JSON.parse(records.get(key)).customer.id, '22')
+    assert.equal(JSON.parse(records.get(key)).sessionToken, 'new-session-token')
+  })
+}

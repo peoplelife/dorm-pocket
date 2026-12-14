@@ -16,6 +16,12 @@
       "path": "pages/group/index"
     },
     {
+      "path": "pages/group/detail"
+    },
+    {
+      "path": "pages/group/snacks"
+    },
+    {
       "path": "pages/group/create"
     },
     {
@@ -44,6 +50,18 @@
     },
     {
       "path": "pages/settings/index"
+    },
+    {
+      "path": "pages/settings/phone"
+    },
+    {
+      "path": "pages/settings/password"
+    },
+    {
+      "path": "pages/settings/reset-password"
+    },
+    {
+      "path": "pages/settings/about"
     },
     {
       "path": "pages/order/detail"

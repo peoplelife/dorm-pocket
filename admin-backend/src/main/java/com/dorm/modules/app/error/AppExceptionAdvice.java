@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.HandlerMapping;
 
 @RestControllerAdvice(basePackages = "com.dorm.modules.app")
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -57,6 +58,7 @@ public class AppExceptionAdvice {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Result<Void>> unreadable(
             HttpMessageNotReadableException error, HttpServletRequest request) {
+        logRejected(error, request);
         for (Throwable cause = error; cause != null; cause = cause.getCause())
             if (cause instanceof BusinessException dorm) return business(dorm, request);
         return business(BusinessException.of(BusinessFailure.INVALID_INPUT), request);
@@ -71,7 +73,19 @@ public class AppExceptionAdvice {
         IllegalArgumentException.class
     })
     public ResponseEntity<Result<Void>> invalid(Exception error, HttpServletRequest request) {
+        logRejected(error, request);
         return business(BusinessException.of(BusinessFailure.INVALID_INPUT), request);
+    }
+
+    private void logRejected(Exception error, HttpServletRequest request) {
+        // 仅记录路由模板，避免原始URL、异常消息或正文泄露验证码、密码和邀请码。
+        Object route = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        LOG.warn(
+                "App request rejected method={} route={} type={} traceId={}",
+                request.getMethod(),
+                route == null ? "unmatched" : route,
+                error.getClass().getSimpleName(),
+                AppWeb.trace(request));
     }
 
     @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)

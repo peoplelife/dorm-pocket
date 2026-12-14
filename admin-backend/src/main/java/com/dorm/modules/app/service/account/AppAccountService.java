@@ -107,6 +107,21 @@ public class AppAccountService {
                                 request.code())));
     }
 
+    public void changePhone(long id, AppAccountDtos.PhoneChangeRequest request, String source) {
+        limit.check(Long.toString(id), source);
+        accounts.changePhone(
+                id,
+                new AccountModels.ChangePhoneCommand(
+                        request.phone(), request.challengeId(), request.code(),
+                        request.currentPassword(), request.oldChallengeId(), request.oldCode()));
+    }
+
+    public void resetPassword(AppAccountDtos.PasswordResetRequest request, String source) {
+        limit.check(request.phone() == null ? "" : request.phone().trim(), source);
+        accounts.resetPassword(new AccountModels.ResetPasswordCommand(
+                request.phone(), request.challengeId(), request.code(), request.newPassword()));
+    }
+
     private static AppAccountDtos.CustomerResponse customer(AccountModels.CustomerDetails result) {
         return new AppAccountDtos.CustomerResponse(
                 result.id(),

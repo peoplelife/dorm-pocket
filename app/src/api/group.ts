@@ -4,6 +4,7 @@ import type * as T from '@/types/api/group'
 
 const path = (id: string) => '/groups/' + encodeURIComponent(id)
 const invitePath = (code: string) => '/group-invitations/' + encodeURIComponent(code)
+export const getGroups = (query: T.GetGroupsRequest = {}, options: RequestFeedbackOptions = {}) => request<T.GetGroupsResponse>('/groups', { ...options, query })
 export const createGroup = (body: T.CreateGroupRequest) => request<T.CreateGroupResponse>('/groups', { method: 'POST', data: body })
 export const getGroup = ({ groupId }: T.GetGroupRequest, options: RequestFeedbackOptions = {}) => request<T.GetGroupResponse>(path(groupId), options)
 export const previewInvite = ({ invitationCode }: T.PreviewInviteRequest) => request<T.PreviewInviteResponse>(invitePath(invitationCode))

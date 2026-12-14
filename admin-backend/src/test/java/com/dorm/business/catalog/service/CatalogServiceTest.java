@@ -33,7 +33,7 @@ class CatalogServiceTest {
 
     @Test
     void firstEnabledVariantRemainsDefaultWhenSoldOut() {
-        when(mapper.products(null, null, 20, 0))
+        when(mapper.products(null, null, "default", 20, 0))
                 .thenReturn(List.of(new ProductRow(1, 1, "饼干", null, "https://images.test/1.png")));
         when(mapper.variantsForProducts(List.of(1L)))
                 .thenReturn(List.of(variant(8, 5, true, "active"), variant(3, 0, true, "active")));
@@ -68,5 +68,15 @@ class CatalogServiceTest {
         assertThatThrownBy(() -> service.products(null, null, 1, 51))
                 .isInstanceOf(BusinessException.class);
         verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void selectedSortIsPassedAsAWhitelistedDomainValue() {
+        when(mapper.products(null, null, "sales", 10, 10)).thenReturn(List.of());
+        when(mapper.count(null, null)).thenReturn(0L);
+
+        service.products(null, null, CatalogModels.ProductSort.SALES, 2, 10);
+
+        verify(mapper).products(null, null, "sales", 10, 10);
     }
 }

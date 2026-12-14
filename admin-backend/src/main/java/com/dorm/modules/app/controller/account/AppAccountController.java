@@ -75,7 +75,7 @@ public class AppAccountController {
     @PostMapping("/auth/sms-codes")
     @Operation(
             summary = "AC06 发送短信验证码",
-            description = "login公开；bind_phone/set_password需要客户会话；短信未配置50302")
+            description = "login/reset_password公开；bind_phone/set_password/change_phone需要客户会话；短信未配置50302")
     public Result<SmsCodeResponse> smsCode(
             @Valid @RequestBody SmsCodeRequest body, HttpServletRequest request) {
         return Result.ok(
@@ -100,5 +100,21 @@ public class AppAccountController {
     public Result<CustomerResponse> phone(
             @Valid @RequestBody PhoneRequest body, HttpServletRequest request) {
         return Result.ok(accounts.bind(AppIdentity.customerId(), body), AppWeb.trace(request));
+    }
+
+    @PatchMapping("/account/phone")
+    @Operation(summary = "AC09 换绑手机号", description = "验证当前密码或原号码验证码及新号验证码，不合并账户；成功撤销全部会话")
+    public Result<Void> changePhone(
+            @Valid @RequestBody PhoneChangeRequest body, HttpServletRequest request) {
+        accounts.changePhone(AppIdentity.customerId(), body, request.getRemoteAddr());
+        return Result.ok(null, AppWeb.trace(request));
+    }
+
+    @PostMapping("/auth/password-reset")
+    @Operation(summary = "AC10 手机验证码重置密码", description = "仅限已绑定号码且已设置账号密码的客户；成功撤销全部会话，不签发令牌")
+    public Result<Void> resetPassword(
+            @Valid @RequestBody PasswordResetRequest body, HttpServletRequest request) {
+        accounts.resetPassword(body, request.getRemoteAddr());
+        return Result.ok(null, AppWeb.trace(request));
     }
 }

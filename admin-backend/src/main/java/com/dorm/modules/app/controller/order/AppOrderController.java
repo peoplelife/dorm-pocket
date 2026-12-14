@@ -56,7 +56,7 @@ public class AppOrderController {
     @GetMapping("/orders/submissions/{submissionKey}")
     @Operation(summary = "OR02 查询原订单提交结果")
     public Result<AppOrderDtos.Submission> submission(
-            @Parameter(description = "原提交UUID") @PathVariable String submissionKey,
+            @Parameter(description = "原提交UUID") @PathVariable("submissionKey") String submissionKey,
             HttpServletRequest request) {
         return Result.ok(
                 service.submission(AppIdentity.customerId(), submissionKey), AppWeb.trace(request));
@@ -66,10 +66,10 @@ public class AppOrderController {
     @Operation(summary = "OR03 我的订单列表")
     public Result<AppOrderDtos.Page> page(
             @Parameter(description = "all/unpaid/delivering/completed/after_sale")
-                    @RequestParam(defaultValue = "all")
+                    @RequestParam(name = "tab", defaultValue = "all")
                     String tab,
-            @Parameter(description = "页码，从1开始") @RequestParam(defaultValue = "1") int page,
-            @Parameter(description = "每页1～50条") @RequestParam(defaultValue = "20") int pageSize,
+            @Parameter(description = "页码，从1开始") @RequestParam(name = "page", defaultValue = "1") int page,
+            @Parameter(description = "每页1～50条") @RequestParam(name = "pageSize", defaultValue = "20") int pageSize,
             HttpServletRequest request) {
         return Result.ok(
                 service.page(AppIdentity.customerId(), tab, page, pageSize), AppWeb.trace(request));
@@ -78,7 +78,7 @@ public class AppOrderController {
     @GetMapping("/orders/{orderId}")
     @Operation(summary = "OR04 订单详情及配送/退款状态", description = "付款人或未退出团成员可读；成员隐藏私密字段")
     public Result<AppOrderDtos.Detail> detail(
-            @Parameter(description = "订单ID，十进制字符串") @PathVariable String orderId,
+            @Parameter(description = "订单ID，十进制字符串") @PathVariable("orderId") String orderId,
             HttpServletRequest request) {
         return Result.ok(
                 service.detail(AppIdentity.customerId(), BusinessIds.parse(orderId)),
@@ -88,7 +88,7 @@ public class AppOrderController {
     @PostMapping("/orders/{orderId}/cancel")
     @Operation(summary = "OR05 取消未支付订单", description = "未知支付先查关原单；释放库存只执行一次")
     public Result<AppOrderDtos.Cancelled> cancel(
-            @Parameter(description = "本人付款订单ID") @PathVariable String orderId,
+            @Parameter(description = "本人付款订单ID") @PathVariable("orderId") String orderId,
             @RequestBody(required = false) AppOrderDtos.CancelRequest body,
             HttpServletRequest request) {
         return Result.ok(

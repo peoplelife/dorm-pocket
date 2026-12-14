@@ -43,15 +43,16 @@ export function makeOrder(overrides: Partial<Order> = {}): Order {
   return { id: '301', orderNo: 'ORDER-TEST-301', groupId: null, isPayer: true, lifecycleStatus: 'pending_payment', displayStatus: 'pending_payment', paymentStatus: 'unpaid', deliveryStatus: null, refundStatus: 'none', items: [{ id: '401', selectedByCustomerId: '11', selectedByNickname: '阿眠同学', variantId: '1001', productName: '咔滋原切薯片', variantName: '海盐味 · 65g', coverImageUrl: products[0].coverImageUrl, quantity: 1, unitPriceCents: 690, payableUnitPriceCents: 690, lineAmountCents: 690, lineDiscountCents: 0, linePayableCents: 690 }], money: { itemsAmountCents: 690, discountCents: 0, deliveryFeeCents: 200, totalCents: 890 }, deliveryAddress: { buildingName: '南苑 6 栋', room: '302', recipientName: '张同学', recipientPhone: '13800000000' }, receivedAmountCents: 0, refundedAmountCents: 0, customerNote: null, etaStart: now, etaEnd, paymentExpiresAt, paidAt: null, completedAt: null, closedAt: null, closeReason: null, createdAt: now, delivery: null, refunds: [], latestPaymentId: null, allowedActions: ['pay', 'cancel'], ...overrides }
 }
 
-export async function installApi(page: Page, authenticated = true) {
+export async function installApi(page: Page, authenticated = true, options: { customer?: Profile; smsAvailable?: boolean } = {}) {
   // 只在标签首次启动时种入会话，退出后的刷新不能重新获得令牌。
   await page.addInitScript(({ authenticated, key, saved }) => {
     if (sessionStorage.getItem('dorm-pocket:fixture-seeded')) return
     sessionStorage.setItem('dorm-pocket:fixture-seeded', '1')
     if (authenticated) localStorage.setItem(key, saved)
-  }, { authenticated, key: sessionKey, saved: savedSession() })
+  }, { authenticated, key: sessionKey, saved: savedSession(options.customer) })
   type Call = { method: string; path: string; data: unknown; headers: Record<string, string> }
-  const state = { authenticated, user: { ...user }, shop: structuredClone(store), products: structuredClone(products), addresses: structuredClone(initialAddresses), orders: [] as Order[], requests: [] as Call[], writes: [] as Call[], submissions: new Map<string, string>(), group: null as GroupBuy | null }
+  const state = { authenticated, smsAvailable: options.smsAvailable ?? false, user: { ...(options.customer ?? user) }, shop: structuredClone(store), products: structuredClone(products), addresses: structuredClone(initialAddresses), orders: [] as Order[], requests: [] as Call[], writes: [] as Call[], submissions: new Map<string, string>(), group: null as GroupBuy | null }
+  let challengeSequence = 0
   const payments = new Map<string, CreatePaymentResponse>()
   await page.route('**/api/v1/**', async (route: Route) => {
     const req = route.request()
@@ -65,13 +66,16 @@ export async function installApi(page: Page, authenticated = true) {
     const reply = (body: unknown, status = 200, code = 0, message = '操作成功') => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(result(body, code, message)) })
     if (path === '/auth/login') { state.authenticated = true; return reply({ customer: state.user, sessionToken, expiresAt }) }
     if (path === '/auth/register') return reply({ customerId: '13', username: data.username, nickname: data.nickname, phone: null, hasPassword: true, createdAt: now }, 201)
-    if (path === '/auth/sms-codes') return reply(null, 503, 50302, '短信服务尚未开放')
+    if (path === '/auth/sms-codes') return state.smsAvailable
+      ? reply({ challengeId: '00000000-0000-4000-8000-' + String(++challengeSequence).padStart(12, '0'), expiresAt: new Date(Date.now() + 300000).toISOString(), resendAfterSeconds: 60 })
+      : reply(null, 503, 50302, '短信服务尚未开放')
+    if (path === '/auth/password-reset' && method === 'POST') { state.authenticated = false; return reply(null) }
     if (path === '/shop') return reply(state.shop)
     if (path === '/categories') return reply([{ id: '10', name: '膨化快乐', iconUrl: '/static/home/sea-salt-chips.png' }, { id: '20', name: '饼干糕点', iconUrl: null }])
     if (path === '/products') {
       const keyword = url.searchParams.get('keyword') || ''
       const category = url.searchParams.get('categoryId')
-      const items = state.products.filter(item => (!keyword || item.name.includes(keyword)) && (!category || item.categoryId === category)).map(item => ({ id: item.id, categoryId: item.categoryId, name: item.name, coverImageUrl: item.coverImageUrl, defaultVariant: item.variants.find(variant => variant.id === item.defaultVariantId)! }))
+      const items = state.products.filter(item => (!keyword || item.name.includes(keyword) || item.variants.some(variant => variant.name.includes(keyword))) && (!category || item.categoryId === category)).map(item => ({ id: item.id, categoryId: item.categoryId, name: item.name, coverImageUrl: item.coverImageUrl, defaultVariant: item.variants.find(variant => variant.id === item.defaultVariantId)! }))
       return reply({ items, total: items.length, page: Number(url.searchParams.get('page') || 1), pageSize: Number(url.searchParams.get('pageSize') || 20) })
     }
     if (/^\/products\/\d+$/.test(path)) return reply(state.products.find(item => path.endsWith('/' + item.id)))
@@ -83,6 +87,8 @@ export async function installApi(page: Page, authenticated = true) {
     if (path.startsWith('/group-invitations/') && method === 'GET') return reply({ hostNickname: '室友', buildingName: '南苑 6 栋', memberCount: state.group?.memberCount ?? 1, maxMembers: 4, status: 'open', expiresAt: paymentExpiresAt, canJoin: true })
     if (!state.authenticated || req.headers().authorization !== 'Bearer ' + sessionToken) return reply(null, 401, 40101, '请先登录')
     if (path === '/auth/logout' || path === '/account/password') { state.authenticated = false; return reply(null) }
+    if (path === '/account/phone' && method === 'PUT') { state.user.phone = data.phone; return reply(state.user) }
+    if (path === '/account/phone' && method === 'PATCH') { state.user.phone = data.phone; state.authenticated = false; return reply(null) }
     if (path === '/account' && method === 'PATCH') { state.user.nickname = data.nickname; return reply(state.user) }
     if (path === '/account/addresses' && method === 'GET') return reply(state.addresses)
     if (path === '/account/addresses' && method === 'POST') {
@@ -155,6 +161,13 @@ export async function installApi(page: Page, authenticated = true) {
       return reply({ id: payment.paymentId, orderId: payment.orderId, scene: payment.scene, status: payment.status, requestedAmountCents: payment.amountCents, receivedAmountCents: paid ? payment.amountCents : null, succeededAt: paid ? now : null, expiresAt: payment.expiresAt, isAcceptedForOrder: paid, canStartNewPayment: false })
     }
     if (/^\/orders\/\d+$/.test(path)) return reply(state.orders.find(item => item.id === path.split('/').at(-1)))
+    if (path === '/groups' && method === 'GET') {
+      const group = state.group
+      const current = group && (group.status === 'open' || group.status === 'locked') && Date.parse(group.expiresAt) > Date.now()
+      const matches = group && (url.searchParams.get('scope') === 'history' ? !current : current)
+      const items = matches ? [{ id: group.id, status: group.status, isHost: group.isHost, hostNickname: group.members.find(item => item.isHost)?.nickname ?? state.user.nickname, buildingName: group.deliveryAddress.buildingName, room: group.isHost ? group.deliveryAddress.room : null, minMembers: group.minMembers, maxMembers: group.maxMembers, memberCount: group.memberCount, expiresAt: group.expiresAt, createdAt: now, orderId: group.orderId, itemCount: group.items.reduce((n, item) => n + item.quantity, 0), previewImageUrls: [...new Set(group.items.flatMap(item => item.coverImageUrl ? [item.coverImageUrl] : []))].slice(0, 2), money: group.money }] : []
+      return reply({ items, page: 1, pageSize: 20, total: items.length })
+    }
     if (path === '/groups' && method === 'POST') {
       const address = state.addresses.find(item => item.id === data.addressId)!
       state.group = makeGroup({ id: String(Number(state.group?.id ?? '500') + 1), hostCustomerId: state.user.id, deliveryAddress: { buildingName: address.buildingName, room: address.room, recipientName: address.recipientName, recipientPhone: address.recipientPhone } })

@@ -83,7 +83,7 @@ export type ChangePasswordRequest = {
   currentPassword?: never
 })
 export type ChangePasswordResponse = null
-export type SmsPurpose = 'login' | 'bind_phone' | 'set_password'
+export type SmsPurpose = 'login' | 'bind_phone' | 'set_password' | 'change_phone' | 'reset_password'
 export interface SendSmsCodeRequest {
   /** 大陆11位已填写手机号。 */
   phone: string
@@ -123,3 +123,37 @@ export interface BindPhoneRequest {
   code: string
 }
 export type BindPhoneResponse = Customer
+
+export type ChangePhoneRequest = {
+  /** 待换绑的新手机号，不得与当前号码相同。 */
+  phone: string
+  /** 新号码的change_phone用途短信校验UUID。 */
+  challengeId: string
+  /** 新号码的6位数字验证码，保留前导0。 */
+  code: string
+} & ({
+  /** 已设置密码时核验当前原样密码。 */
+  currentPassword: string
+  oldChallengeId?: never
+  oldCode?: never
+} | {
+  /** 未设置密码时，核验原绑定手机号的change_phone挑战。 */
+  oldChallengeId: string
+  /** 原号码的6位数字验证码。 */
+  oldCode: string
+  currentPassword?: never
+})
+/** 换绑成功后全部会话失效，须重新登录。 */
+export type ChangePhoneResponse = null
+export interface ResetPasswordRequest {
+  /** 已绑定且已有账号密码的手机号，不创建新账户。 */
+  phone: string
+  /** reset_password用途短信校验UUID。 */
+  challengeId: string
+  /** 6位数字验证码，保留前导0。 */
+  code: string
+  /** 15～128个Unicode字符，原样处理。 */
+  newPassword: string
+}
+/** 重置成功撤销目标客户全部会话，不自动登录。 */
+export type ResetPasswordResponse = null

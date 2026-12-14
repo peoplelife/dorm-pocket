@@ -12,6 +12,22 @@ import java.util.List;
 public final class AppCatalogDtos {
     private AppCatalogDtos() {}
 
+    public enum SortBy {
+        DEFAULT("default"),
+        SALES("sales"),
+        GROUP_PRICE("group_price");
+
+        private final String value;
+
+        SortBy(String value) {
+            this.value = value;
+        }
+
+        public String value() {
+            return value;
+        }
+    }
+
     @Schema(name = "AppCategory")
     public record Category(
             @Schema(description = "分类ID，十进制字符串") String id,

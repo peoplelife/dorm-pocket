@@ -9,9 +9,23 @@ import java.util.List;
 @Mapper
 public interface CatalogMapper {
     String VISIBLE =
-            " FROM products p JOIN categories c ON c.id=p.category_id WHERE p.status='active' AND c.enabled=1 AND EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.enabled=1) ";
+            " FROM products p JOIN categories c ON c.id=p.category_id ";
     String FILTER =
-            "<if test='categoryId!=null'> AND p.category_id=#{categoryId}</if><if test='keyword!=null'> AND LOCATE(#{keyword},p.name)>0</if>";
+            " WHERE p.status='active' AND c.enabled=1 AND EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.enabled=1) "
+                    + "<if test='categoryId!=null'> AND p.category_id=#{categoryId}</if>"
+                    + "<if test='keyword!=null'> AND (LOCATE(#{keyword},p.name)>0 OR EXISTS(SELECT 1 FROM product_variants search_variant WHERE search_variant.product_id=p.id AND search_variant.enabled=1 AND LOCATE(#{keyword},search_variant.name)>0))</if>";
+    String SALES_JOIN =
+            "LEFT JOIN (SELECT sold_variant.product_id,SUM(oi.quantity) total_quantity "
+                    + "FROM orders o "
+                    + "JOIN payments payment ON payment.id=o.accepted_payment_id AND payment.order_id=o.id AND payment.status='succeeded' "
+                    + "JOIN order_items oi ON oi.order_id=o.id "
+                    + "JOIN product_variants sold_variant ON sold_variant.id=oi.variant_id "
+                    + "LEFT JOIN (SELECT rr.payment_id,SUM(rt.amount_cents) refunded_amount_cents "
+                    + "FROM refund_requests rr JOIN refund_transactions rt ON rt.refund_request_id=rr.id AND rt.status='succeeded' "
+                    + "GROUP BY rr.payment_id) refunded ON refunded.payment_id=payment.id "
+                    + "WHERE o.lifecycle_status!='closed' "
+                    + "AND COALESCE(refunded.refunded_amount_cents,0)!=payment.received_amount_cents "
+                    + "GROUP BY sold_variant.product_id) sales ON sales.product_id=p.id ";
 
     @Select("SELECT id,name,icon_url FROM categories WHERE enabled=1 ORDER BY sort_order,id")
     List<CategoryRow> categories();
@@ -19,11 +33,19 @@ public interface CatalogMapper {
     @Select(
             "<script>SELECT p.id,p.category_id,p.name,p.description,p.cover_image_url"
                     + VISIBLE
+                    + "<if test='sortBy == \"sales\"'> "
+                    + SALES_JOIN
+                    + "</if>"
                     + FILTER
-                    + " ORDER BY p.sort_order,p.id LIMIT #{limit} OFFSET #{offset}</script>")
+                    + " <choose>"
+                    + "<when test='sortBy == \"sales\"'>ORDER BY COALESCE(sales.total_quantity,0) DESC,p.sort_order,p.id</when>"
+                    + "<when test='sortBy == \"group_price\"'>ORDER BY (SELECT COALESCE(v.group_price_cents,v.price_cents) FROM product_variants v WHERE v.product_id=p.id AND v.enabled=1 ORDER BY v.id LIMIT 1),p.sort_order,p.id</when>"
+                    + "<otherwise>ORDER BY p.sort_order,p.id</otherwise>"
+                    + "</choose> LIMIT #{limit} OFFSET #{offset}</script>")
     List<ProductRow> products(
             @Param("categoryId") Long categoryId,
             @Param("keyword") String keyword,
+            @Param("sortBy") String sortBy,
             @Param("limit") int limit,
             @Param("offset") long offset);
 
@@ -33,7 +55,7 @@ public interface CatalogMapper {
     @Select(
             "SELECT p.id,p.category_id,p.name,p.description,p.cover_image_url"
                     + VISIBLE
-                    + " AND p.id=#{id}")
+                    + " WHERE p.status='active' AND c.enabled=1 AND EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.enabled=1) AND p.id=#{id}")
     ProductRow product(long id);
 
     @Select(

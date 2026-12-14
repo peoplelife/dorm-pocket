@@ -1,7 +1,45 @@
 import type { Availability } from './catalog'
-import type { DeliveryAddress, Id, Money, UtcTime, Version } from './common'
+import type { DeliveryAddress, Id, Money, PageQuery, PageResult, UtcTime, Version } from './common'
 
 export type GroupStatus = 'open' | 'locked' | 'completed' | 'cancelled' | 'expired'
+export type GroupScope = 'current' | 'history'
+export interface GroupSummary {
+  /** 拼单ID。 */
+  id: Id
+  /** 服务端有效状态。 */
+  status: GroupStatus
+  /** 本人是否发起人。 */
+  isHost: boolean
+  /** 发起人当前昵称。 */
+  hostNickname: string
+  /** 建团时填写的楼栋。 */
+  buildingName: string
+  /** 房间快照，非发起人或未填写时null。 */
+  room: string | null
+  /** 最低成团人数。 */
+  minMembers: number
+  /** 人数上限。 */
+  maxMembers: number
+  /** 当前未退出人数，含发起人。 */
+  memberCount: number
+  /** 选购截止时间。 */
+  expiresAt: UtcTime
+  /** 拼单创建时间。 */
+  createdAt: UtcTime
+  /** 已生成订单ID，否则null。 */
+  orderId: Id | null
+  /** 在团成员选购的商品总件数。 */
+  itemCount: number
+  /** 最多两张不重复商品图，没有图片则空数组。 */
+  previewImageUrls: string[]
+  /** 开放且可计算时预计金额，整数分；其他情况null。 */
+  money: Money | null
+}
+export interface GetGroupsRequest extends PageQuery {
+  /** current当前、history历史，缺省current。 */
+  scope?: GroupScope
+}
+export type GetGroupsResponse = PageResult<GroupSummary>
 export interface GroupMember {
   /** 成员客户ID。 */
   customerId: Id

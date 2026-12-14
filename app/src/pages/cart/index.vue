@@ -49,7 +49,7 @@ function change(id: string, quantity: number) {
       <AddressCard v-if="shop.bagLines.length" :address="shop.address" :delivery-note="storeInfo.deliveryNote" @choose="shop.chooseAddress()" />
       <view v-if="shop.bagLines.length || hasCurrentGroup" class="group-card split-row">
         <view><text class="section-title">宿舍拼单</text><text class="label">{{ hasCurrentGroup ? shop.group!.memberCount + ' 位室友已加入' : '和室友一起选购，由发起人付款' }}</text></view>
-        <UiButton class="accent-button" @click="openPage(hasCurrentGroup ? 'group/index?id=' + shop.group!.id : 'group/create')">{{ hasCurrentGroup ? '查看拼单' : '发起拼单' }}</UiButton>
+        <UiButton class="accent-button" @click="openPage(hasCurrentGroup ? 'group/detail?id=' + shop.group!.id : 'group/create')">{{ hasCurrentGroup ? '查看拼单' : '发起拼单' }}</UiButton>
       </view>
       <DeliveryProgress v-if="shop.bagCount" :subtotal="summary.itemsAmountCents" :threshold="storeInfo.freeDeliveryThresholdCents" @browse="openTab('category')" />
       <view v-if="shop.bagLines.length" class="surface panel items-list">

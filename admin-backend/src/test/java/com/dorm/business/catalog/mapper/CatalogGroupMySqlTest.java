@@ -71,6 +71,111 @@ class CatalogGroupMySqlTest {
     }
 
     @Test
+    void catalogSortingCountsOnlyEligiblePaidQuantitiesAndUsesDefaultVariantGroupPrice()
+            throws Exception {
+        try (var db = new MySqlTestSupport()) {
+            fixtures(db);
+            db.jdbc.update(
+                    "INSERT INTO products(id,category_id,name,cover_image_url,status,sort_order,created_at,updated_at) VALUES(3,1,'无销量','https://example.invalid/3.png','active',10,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),(4,1,'未付款','https://example.invalid/4.png','active',20,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),(5,1,'已关闭','https://example.invalid/5.png','active',30,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),(6,1,'全额退款','https://example.invalid/6.png','active',40,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),(7,1,'部分退款','https://example.invalid/7.png','active',50,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),(8,1,'已付款','https://example.invalid/8.png','active',60,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            db.jdbc.update(
+                    "INSERT INTO product_variants(id,product_id,name,price_cents,group_price_cents,enabled,on_hand_quantity,reserved_quantity,created_at,updated_at) VALUES(30,3,'默认',200,NULL,1,10,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),(40,4,'默认',600,500,1,10,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),(50,5,'默认',200,150,1,10,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),(60,6,'默认',100,NULL,1,10,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),(70,7,'默认',400,250,1,10,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),(71,7,'非默认低价',100,50,1,10,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),(80,8,'默认',700,500,1,10,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            paidOrder(db, 101, 80, 3, "processing", 1000, 0);
+            paidOrder(db, 102, 70, 2, "completed", 1000, 200);
+            paidOrder(db, 103, 40, 99, "processing", 1000, 0, false);
+            paidOrder(db, 104, 50, 99, "closed", 1000, 0);
+            paidOrder(db, 105, 60, 99, "completed", 1000, 1000);
+            paidOrder(db, 106, 70, 2, "processing", 1000, 0);
+
+            var service = new CatalogService(db.mapper(CatalogMapper.class));
+            db.tx(
+                    () -> {
+                        assertThat(service.products(null, null, ProductSort.SALES, 1, 20).items())
+                                .extracting(CatalogModels.ProductSummary::id)
+                                .containsExactly("7", "8", "1", "3", "4", "5", "6");
+                        assertThat(
+                                        service.products(
+                                                        null,
+                                                        null,
+                                                        ProductSort.GROUP_PRICE,
+                                                        1,
+                                                        20)
+                                                .items())
+                                .extracting(CatalogModels.ProductSummary::id)
+                                .containsSubsequence("6", "5", "3", "7", "1", "4", "8");
+                        assertThat(service.products(null, null, 1, 20).items())
+                                .extracting(CatalogModels.ProductSummary::id)
+                                .containsExactly("1", "3", "4", "5", "6", "7", "8");
+                        var filtered =
+                                service.products("1", "已付款", ProductSort.SALES, 1, 20);
+                        assertThat(filtered.total()).isEqualTo(1);
+                        assertThat(filtered.items())
+                                .extracting(CatalogModels.ProductSummary::id)
+                                .containsExactly("8");
+                    });
+        }
+    }
+
+    private static void paidOrder(
+            MySqlTestSupport db,
+            long orderId,
+            long variantId,
+            int quantity,
+            String lifecycleStatus,
+            int paymentAmount,
+            int refundAmount) {
+        paidOrder(db, orderId, variantId, quantity, lifecycleStatus, paymentAmount, refundAmount, true);
+    }
+
+    private static void paidOrder(
+            MySqlTestSupport db,
+            long orderId,
+            long variantId,
+            int quantity,
+            String lifecycleStatus,
+            int paymentAmount,
+            int refundAmount,
+            boolean succeeded) {
+        db.jdbc.update(
+                "INSERT INTO orders(id,order_no,payer_customer_id,submission_key,lifecycle_status,items_amount_cents,delivery_fee_cents,total_cents,payment_expires_at,building_name,recipient_name,recipient_phone,eta_start,eta_end,pricing_rules_snapshot,created_at,updated_at) VALUES(?,?,1,?, ?,1000,0,1000,DATE_ADD(UTC_TIMESTAMP(6),INTERVAL 15 MINUTE),'8栋','测试同学','13800138000',UTC_TIMESTAMP(6),DATE_ADD(UTC_TIMESTAMP(6),INTERVAL 20 MINUTE),JSON_OBJECT(),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+                orderId,
+                "order" + orderId,
+                java.util.UUID.randomUUID().toString(),
+                lifecycleStatus);
+        db.jdbc.update(
+                "INSERT INTO order_items(order_id,selected_by_customer_id,selected_by_nickname,variant_id,product_name,variant_name,quantity,unit_price_cents,payable_unit_price_cents,created_at) VALUES(?,1,'测试同学',?,'测试商品','默认',?,100,100,UTC_TIMESTAMP(6))",
+                orderId,
+                variantId,
+                quantity);
+        db.jdbc.update(
+                "INSERT INTO payments(id,order_id,payer_customer_id,merchant_payment_no,scene,status,requested_amount_cents,received_amount_cents,provider_transaction_no,provider,expires_at,succeeded_at,created_at,updated_at) VALUES(?,?,1,?,'alipay_wap',?,1000,?,?, 'alipay',DATE_ADD(UTC_TIMESTAMP(6),INTERVAL 15 MINUTE),IF(?='succeeded',UTC_TIMESTAMP(6),NULL),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+                orderId,
+                orderId,
+                "merchant" + orderId,
+                succeeded ? "succeeded" : "created",
+                succeeded ? paymentAmount : null,
+                succeeded ? "channel" + orderId : null,
+                succeeded ? "succeeded" : "created");
+        db.jdbc.update(
+                "UPDATE orders SET accepted_payment_id=? WHERE id=?",
+                orderId,
+                orderId);
+        if (refundAmount > 0) {
+            db.jdbc.update(
+                    "INSERT INTO refund_requests(id,order_id,payment_id,source,reason,amount_cents,status,created_at,updated_at) VALUES(?,?,?,'system','测试退款',?,'succeeded',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+                    orderId,
+                    orderId,
+                    orderId,
+                    refundAmount);
+            db.jdbc.update(
+                    "INSERT INTO refund_transactions(refund_request_id,merchant_refund_no,provider_refund_no,provider,amount_cents,status,succeeded_at,created_at,updated_at) VALUES(?,?,?,'alipay',?,'succeeded',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+                    orderId,
+                    "refund" + orderId,
+                    "providerRefund" + orderId,
+                    refundAmount);
+        }
+    }
+
+    @Test
     void concurrentDefaultAddressCreationLeavesOneDefaultAndPatchPreservesOmittedRoom()
             throws Exception {
         try (var db = new MySqlTestSupport()) {

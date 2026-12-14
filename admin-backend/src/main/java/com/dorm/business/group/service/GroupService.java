@@ -11,6 +11,7 @@ import com.dorm.business.group.entity.ShoppingGroupMember;
 import com.dorm.business.group.mapper.GroupMapper;
 import com.dorm.business.group.model.GroupModels.*;
 import com.dorm.business.shop.service.ShopService;
+import com.dorm.business.shop.entity.ShopSettings;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -20,6 +21,7 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class GroupService {
@@ -80,6 +82,40 @@ public class GroupService {
                 Long.toString(id),
                 "1",
                 now.plusMinutes(s.groupDurationMinutes()).toInstant(ZoneOffset.UTC));
+    }
+
+    @Transactional(readOnly = true)
+    public Page page(long customerId, String scope, int page, int size) {
+        if (!Set.of("current", "history").contains(scope))
+            throw BusinessException.field("scope", "请选择当前拼单或历史拼单");
+        if (page < 1 || size < 1 || size > 50)
+            throw BusinessException.field("page", "页码从1开始，每页1～50条");
+        var now = now();
+        long total = mapper.countMine(customerId, scope, now);
+        var groups = mapper.pageMine(customerId, scope, now, size, (long) (page - 1) * size);
+        if (groups.isEmpty()) return new Page(List.of(), page, size, total);
+        var ids = groups.stream().map(ShoppingGroup::id).toList();
+        var overviews = mapper.pageOverviews(ids).stream()
+                .collect(Collectors.toMap(Overview::groupId, value -> value));
+        var allItems = mapper.pageItems(ids).stream().collect(Collectors.groupingBy(ItemView::groupId));
+        var settings = groups.stream().anyMatch(group -> "open".equals(effectiveStatus(group, now)))
+                && !allItems.isEmpty() ? shop.settings() : null;
+        var items = groups.stream().map(group -> {
+            var overview = overviews.get(group.id());
+            var rows = allItems.getOrDefault(group.id(), List.of());
+            var status = effectiveStatus(group, now);
+            boolean host = group.hostCustomerId() == customerId;
+            return new Summary(Long.toString(group.id()), status, host, overview.hostNickname(),
+                    group.buildingName(), host ? group.room() : null,
+                    group.minMembers(), group.maxMembers(), overview.memberCount(),
+                    group.expiresAt().toInstant(ZoneOffset.UTC), group.createdAt().toInstant(ZoneOffset.UTC),
+                    overview.orderId() == null ? null : Long.toString(overview.orderId()),
+                    rows.stream().mapToInt(ItemView::quantity).sum(),
+                    rows.stream().map(ItemView::coverImageUrl).filter(url -> url != null && !url.isBlank())
+                            .distinct().limit(2).toList(),
+                    "open".equals(status) ? estimate(rows, settings) : null);
+        }).toList();
+        return new Page(items, page, size, total);
     }
 
     @Transactional(readOnly = true)
@@ -310,6 +346,10 @@ public class GroupService {
     }
 
     private Money estimate(List<ItemView> rows) {
+        return rows.isEmpty() ? null : estimate(rows, shop.settings());
+    }
+
+    private Money estimate(List<ItemView> rows, ShopSettings settings) {
         if (rows.isEmpty()) return null;
         var quantityByVariant = new HashMap<Long, Integer>();
         for (var row : rows) quantityByVariant.merge(row.variantId(), row.quantity(), Integer::sum);
@@ -320,11 +360,10 @@ public class GroupService {
             amount += (long) row.priceCents() * row.quantity();
             payable += (long) payable(row) * row.quantity();
         }
-        var s = shop.settings();
         int delivery =
-                s.freeDeliveryThresholdCents() != null && payable >= s.freeDeliveryThresholdCents()
+                settings.freeDeliveryThresholdCents() != null && payable >= settings.freeDeliveryThresholdCents()
                         ? 0
-                        : s.deliveryFeeCents();
+                        : settings.deliveryFeeCents();
         long total = payable + delivery;
         if (amount > Integer.MAX_VALUE || total > Integer.MAX_VALUE || total <= 0)
             throw new BusinessException(BusinessFailure.INVALID_INPUT, "拼单金额超出支持范围");

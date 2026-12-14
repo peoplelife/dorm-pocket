@@ -14,6 +14,64 @@ public interface GroupMapper {
     String COLUMNS =
             "id,host_customer_id,invitation_code,status,version,min_members,max_members,expires_at,building_name,room,recipient_name,recipient_phone,created_at,updated_at";
 
+    String MY_GROUPS = """
+            FROM shopping_groups g
+            JOIN shopping_group_members mine ON mine.group_id=g.id
+              AND mine.customer_id=#{customerId} AND mine.left_at IS NULL
+            WHERE
+            <choose>
+              <when test="scope == 'current'">
+                g.status IN ('open','locked') AND g.expires_at &gt; #{now}
+              </when>
+              <otherwise>
+                (g.status IN ('cancelled','expired','completed')
+                 OR (g.status IN ('open','locked') AND g.expires_at &lt;= #{now}))
+              </otherwise>
+            </choose>
+            """;
+
+    @Select("<script>SELECT COUNT(*) " + MY_GROUPS + "</script>")
+    long countMine(@Param("customerId") long customerId, @Param("scope") String scope,
+                   @Param("now") LocalDateTime now);
+
+    @Select("<script>SELECT g." + "id,g.host_customer_id,g.invitation_code,g.status,g.version,"
+            + "g.min_members,g.max_members,g.expires_at,g.building_name,g.room,"
+            + "g.recipient_name,g.recipient_phone,g.created_at,g.updated_at " + MY_GROUPS
+            + " ORDER BY g.created_at DESC,g.id DESC LIMIT #{size} OFFSET #{offset}</script>")
+    List<ShoppingGroup> pageMine(@Param("customerId") long customerId, @Param("scope") String scope,
+                                 @Param("now") LocalDateTime now, @Param("size") int size,
+                                 @Param("offset") long offset);
+
+    @Select("""
+            <script>
+            SELECT g.id group_id,c.nickname host_nickname,COUNT(m.id) member_count,o.id order_id
+            FROM shopping_groups g JOIN customers c ON c.id=g.host_customer_id
+            LEFT JOIN shopping_group_members m ON m.group_id=g.id AND m.left_at IS NULL
+            LEFT JOIN orders o ON o.group_id=g.id
+            WHERE g.id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            GROUP BY g.id,c.nickname,o.id
+            </script>
+            """)
+    List<Overview> pageOverviews(@Param("ids") List<Long> ids);
+
+    String ITEM_COLUMNS = """
+            SELECT i.group_id,i.member_id,m.customer_id,c.nickname,i.variant_id,
+            p.name product_name,v.name variant_name,p.cover_image_url,i.quantity,
+            v.price_cents,v.group_price_cents,v.on_hand_quantity-v.reserved_quantity available_quantity,
+            v.enabled variant_enabled,p.status product_status,ca.enabled category_enabled
+            FROM shopping_group_items i
+            JOIN shopping_group_members m ON m.id=i.member_id AND m.group_id=i.group_id
+            JOIN customers c ON c.id=m.customer_id
+            JOIN product_variants v ON v.id=i.variant_id JOIN products p ON p.id=v.product_id
+            JOIN categories ca ON ca.id=p.category_id
+            """;
+
+    @Select("<script>" + ITEM_COLUMNS + " WHERE m.left_at IS NULL AND i.group_id IN "
+            + "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach>"
+            + " ORDER BY i.id</script>")
+    List<ItemView> pageItems(@Param("ids") List<Long> ids);
+
     @Select("SELECT " + COLUMNS + " FROM shopping_groups WHERE id=#{id}")
     ShoppingGroup get(long id);
 
@@ -117,7 +175,6 @@ public interface GroupMapper {
     @Select("SELECT nickname FROM customers WHERE id=#{customerId}")
     String nickname(long customerId);
 
-    @Select(
-            "SELECT i.member_id,m.customer_id,c.nickname,i.variant_id,p.name product_name,v.name variant_name,p.cover_image_url,i.quantity,v.price_cents,v.group_price_cents,v.on_hand_quantity-v.reserved_quantity available_quantity,v.enabled variant_enabled,p.status product_status,ca.enabled category_enabled FROM shopping_group_items i JOIN shopping_group_members m ON m.id=i.member_id AND m.group_id=i.group_id JOIN customers c ON c.id=m.customer_id JOIN product_variants v ON v.id=i.variant_id JOIN products p ON p.id=v.product_id JOIN categories ca ON ca.id=p.category_id WHERE i.group_id=#{groupId} AND m.left_at IS NULL ORDER BY i.id")
+    @Select(ITEM_COLUMNS + " WHERE i.group_id=#{groupId} AND m.left_at IS NULL ORDER BY i.id")
     List<ItemView> items(long groupId);
 }

@@ -28,6 +28,17 @@ public final class AccountModels {
     public record PhoneCommand(
             String phone, String currentPassword, String challengeId, String code) {}
 
+    public record ChangePhoneCommand(
+            String phone,
+            String challengeId,
+            String code,
+            String currentPassword,
+            String oldChallengeId,
+            String oldCode) {}
+
+    public record ResetPasswordCommand(
+            String phone, String challengeId, String code, String newPassword) {}
+
     public record CustomerDetails(
             String id,
             String username,

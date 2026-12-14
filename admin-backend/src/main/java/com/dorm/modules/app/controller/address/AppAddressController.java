@@ -44,7 +44,7 @@ public class AppAddressController {
     @PatchMapping("/{addressId}")
     @Operation(summary = "AD04 局部修改本人地址及默认状态")
     public Result<AppAddressDtos.AddressResponse> patch(
-            @PathVariable String addressId,
+            @PathVariable("addressId") String addressId,
             @RequestBody AppAddressDtos.PatchRequest input,
             HttpServletRequest request) {
         return Result.ok(
@@ -54,7 +54,7 @@ public class AppAddressController {
 
     @DeleteMapping("/{addressId}")
     @Operation(summary = "AD05 删除本人地址，重复删除成功")
-    public Result<Void> delete(@PathVariable String addressId, HttpServletRequest request) {
+    public Result<Void> delete(@PathVariable("addressId") String addressId, HttpServletRequest request) {
         service.delete(AppIdentity.customerId(), BusinessIds.parse(addressId));
         return Result.ok(null, AppWeb.trace(request));
     }

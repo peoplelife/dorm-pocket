@@ -63,12 +63,15 @@ export interface VariantStatus {
   /** 是否可售、售罄、下架或不存在。 */
   availability: Availability
 }
+export type ProductSort = 'default' | 'sales' | 'group_price'
 export type GetCategoriesResponse = Category[]
 export interface GetProductsRequest extends PageQuery {
   /** 可选分类筛选。 */
   categoryId?: Id
-  /** 可选商品名称搜索。 */
+  /** 可选商品名或启用规格名搜索。 */
   keyword?: string
+  /** default推荐顺序、sales累计已付款件数、group_price拼单价升序。 */
+  sortBy?: ProductSort
 }
 export type GetProductsResponse = PageResult<ProductSummary>
 export interface GetProductRequest {

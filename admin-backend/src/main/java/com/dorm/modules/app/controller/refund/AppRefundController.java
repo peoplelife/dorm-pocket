@@ -31,7 +31,7 @@ public class AppRefundController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "RF01 提交退款申请", description = "仅原订单付款人，服务端计算剩余可退金额；已有在途申请不能重复创建")
     public Result<RefundCreated> create(
-            @PathVariable String orderId,
+            @PathVariable("orderId") String orderId,
             @Valid @RequestBody CreateRefundRequest body,
             HttpServletRequest request) {
         return Result.ok(
@@ -42,7 +42,7 @@ public class AppRefundController {
     @GetMapping("/refund-requests/{refundRequestId}")
     @Operation(summary = "RF02 查询退款处理进度", description = "仅订单付款人可查看，包括系统创建的异常收款退款；申请成功不等于退款成功")
     public Result<RefundDetail> detail(
-            @PathVariable String refundRequestId, HttpServletRequest request) {
+            @PathVariable("refundRequestId") String refundRequestId, HttpServletRequest request) {
         return Result.ok(
                 service.detail(AppIdentity.customerId(), BusinessIds.parse(refundRequestId)),
                 AppWeb.trace(request));

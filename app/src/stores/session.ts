@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import * as auth from '../api/auth.ts'
 import { onSessionExpired, resetSession, showError } from '../api/request.ts'
 import { readSession, writeSession, removeSession } from '../platform/session-storage.ts'
-import type { BindPhoneRequest, ChangePasswordRequest, Customer, LoginResponse, RegisterRequest, SmsLoginRequest } from '@/types/api/auth'
+import type { BindPhoneRequest, ChangePhoneRequest, ChangePasswordRequest, Customer, LoginResponse, RegisterRequest, ResetPasswordRequest, SmsLoginRequest } from '@/types/api/auth'
 
 function currentPageUrl() {
   const page = getCurrentPages().at(-1)
@@ -80,14 +80,31 @@ export const useSessionStore = defineStore('session', () => {
   async function bindPhone(body: BindPhoneRequest) {
     const current = revision
     const customer = await auth.bindPhone(body)
-    if (current !== revision) return
+    if (current !== revision) return false
     writeSession(customer, expiresAt, sessionToken)
     user.value = customer
+    return true
   }
   async function changePassword(body: ChangePasswordRequest) {
     const current = revision
     await auth.changePassword(body)
-    if (current === revision) clear()
+    if (current !== revision) return false
+    clear()
+    return true
+  }
+  async function changePhone(body: ChangePhoneRequest) {
+    const current = revision
+    await auth.changePhone(body)
+    if (current !== revision) return false
+    clear()
+    return true
+  }
+  async function resetPassword(body: ResetPasswordRequest) {
+    const current = revision
+    await auth.resetPassword(body)
+    if (current !== revision) return false
+    clear()
+    return true
   }
   async function ensure(next?: string): Promise<boolean> {
     await restore()
@@ -95,5 +112,5 @@ export const useSessionStore = defineStore('session', () => {
     redirectToLogin(next ?? currentPageUrl())
     return false
   }
-  return { user, checked, restore, ensure, login, smsLogin, register, logout, rename, bindPhone, changePassword }
+  return { user, checked, restore, ensure, login, smsLogin, register, logout, rename, bindPhone, changePassword, changePhone, resetPassword }
 })

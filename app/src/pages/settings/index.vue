@@ -1,142 +1,134 @@
 <script setup lang="ts">
-import { ApiError, showError } from '@/api/request'
-import { sendSmsCode } from '@/api/auth'
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import AppHeader from '@/components/AppHeader.vue'
+import BottomSheet from '@/components/BottomSheet.vue'
 import PageShell from '@/components/PageShell.vue'
 import UiButton from '@/components/UiButton.vue'
+import SettingsRow from './components/SettingsRow.vue'
+import SettingsHeader from './components/SettingsHeader.vue'
+import { ApiError, showError } from '@/api/request'
 import { useSessionStore } from '@/stores/session'
 import { useShopStore } from '@/stores/shop'
-import type { SendSmsCodeResponse } from '@/types/api/auth'
+import manifestSource from '@/manifest.json?raw'
 
 const session = useSessionStore()
 const shop = useShopStore()
 const nickname = ref('')
-const username = ref('')
-const currentPassword = ref('')
-const newPassword = ref('')
-const confirmPassword = ref('')
-const phone = ref('')
-const bindPassword = ref('')
-const bindCode = ref('')
-const setupCode = ref('')
-const bindChallenge = ref<SendSmsCodeResponse | null>(null)
-const setupChallenge = ref<SendSmsCodeResponse | null>(null)
-const bindResendAt = ref(0)
-const setupResendAt = ref(0)
-const now = ref(Date.now())
-const bindCooldown = computed(() => Math.max(0, Math.ceil((bindResendAt.value - now.value) / 1000)))
-const setupCooldown = computed(() => Math.max(0, Math.ceil((setupResendAt.value - now.value) / 1000)))
-const smsUnavailable = ref(false)
+const nicknameOpen = ref(false)
 const busy = ref(false)
-const timer = setInterval(() => { now.value = Date.now() }, 1000)
-onUnmounted(() => clearInterval(timer))
-watch(phone, () => { bindChallenge.value = null; bindCode.value = ''; bindResendAt.value = 0 })
+const manifest: { versionName: string } = typeof manifestSource === 'string' ? JSON.parse(manifestSource) : manifestSource
+const version = manifest.versionName
 const maskedPhone = computed(() => session.user?.phone?.replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2') || '未绑定')
+
 onShow(async () => {
-  try { if (await session.ensure()) { nickname.value = session.user?.nickname ?? ''; await shop.loadStore() } }
-  catch (cause) { if (!(cause instanceof ApiError)) showError(cause) }
+  if (!await session.ensure()) return
+  const results = await Promise.allSettled([shop.loadStore(), shop.loadAddresses()])
+  for (const result of results) {
+    if (result.status === 'rejected' && !(result.reason instanceof ApiError)) showError(result.reason)
+  }
 })
-async function sendCode(purpose: 'bind_phone' | 'set_password') {
-  const cooldown = purpose === 'bind_phone' ? bindCooldown.value : setupCooldown.value
-  if (busy.value || cooldown || smsUnavailable.value) return
-  const targetPhone = purpose === 'bind_phone' ? phone.value.trim() : session.user?.phone
-  if (!targetPhone || !/^1[3-9]\d{9}$/.test(targetPhone)) { showError(new Error('请输入有效的11位手机号')); return }
+
+function navigate(page: 'phone' | 'password' | 'about') {
+  if (!busy.value) uni.navigateTo({ url: '/pages/settings/' + page })
+}
+function openNickname() {
+  if (busy.value) return
+  nickname.value = session.user?.nickname ?? ''
+  nicknameOpen.value = true
+}
+async function saveNickname() {
+  if (busy.value) return
+  const value = nickname.value.trim()
+  if (!value || Array.from(value).length > 64) {
+    showError(new Error('昵称须为1～64个字符'))
+    return
+  }
+  const customerId = session.user?.id
   busy.value = true
   try {
-    const result = await sendSmsCode({ phone: targetPhone, purpose })
-    if (purpose === 'bind_phone') { bindChallenge.value = result; bindResendAt.value = Date.now() + result.resendAfterSeconds * 1000 }
-    else { setupChallenge.value = result; setupResendAt.value = Date.now() + result.resendAfterSeconds * 1000 }
-    now.value = Date.now()
-    uni.showToast({ title: '验证码发送请求已受理', icon: 'none' })
+    await session.rename(value)
+    if (session.user?.id !== customerId) return
+    nicknameOpen.value = false
+    uni.showToast({ title: '昵称已更新', icon: 'none' })
   } catch (cause) {
-    if (cause instanceof ApiError && cause.code === 50302) smsUnavailable.value = true
-    else if (!(cause instanceof ApiError)) showError(cause)
+    if (!(cause instanceof ApiError)) showError(cause)
   } finally { busy.value = false }
 }
-function validChallenge(challenge: SendSmsCodeResponse | null, code: string) {
-  if (!challenge || !(Date.parse(challenge.expiresAt) > Date.now()) || !/^\d{6}$/.test(code)) throw new Error('请获取并填写有效的6位验证码')
-  return challenge.challengeId
-}
-async function act(action: 'rename' | 'password' | 'bind' | 'logout') {
+function comingSoon() { uni.showToast({ title: '功能筹备中', icon: 'none' }) }
+async function logout() {
   if (busy.value) return
   busy.value = true
-  try {
-    if (action === 'rename') {
-      if (!nickname.value.trim()) throw new Error('请输入昵称')
-      await session.rename(nickname.value.trim())
-      uni.showToast({ title: '昵称已更新', icon: 'none' })
-    } else if (action === 'bind') {
-      if (!/^1[3-9]\d{9}$/.test(phone.value.trim()) || !bindPassword.value) throw new Error('请填写有效手机号和当前密码')
-      const challengeId = validChallenge(bindChallenge.value, bindCode.value)
-      await session.bindPhone({ phone: phone.value.trim(), currentPassword: bindPassword.value, challengeId, code: bindCode.value })
-      phone.value = ''; bindPassword.value = ''; bindCode.value = ''; bindChallenge.value = null
-      uni.showToast({ title: '手机号已绑定', icon: 'none' })
-    } else if (action === 'password') {
-      if (Array.from(newPassword.value).length < 15 || Array.from(newPassword.value).length > 128) throw new Error('新密码须为15～128个字符')
-      if (newPassword.value !== confirmPassword.value) throw new Error('两次输入的密码不一致')
-      if (session.user?.hasPassword) {
-        if (!currentPassword.value) throw new Error('请输入当前密码')
-        await session.changePassword({ currentPassword: currentPassword.value, newPassword: newPassword.value })
-      } else {
-        const account = username.value.trim().toLowerCase()
-        if (!/^[a-z0-9_]{4,32}$/.test(account)) throw new Error('账号须为4～32位字母、数字或下划线')
-        const challengeId = validChallenge(setupChallenge.value, setupCode.value)
-        await session.changePassword({ username: account, newPassword: newPassword.value, challengeId, code: setupCode.value })
-      }
-      currentPassword.value = ''; newPassword.value = ''; confirmPassword.value = ''; setupCode.value = ''
-      uni.reLaunch({ url: '/pages/auth/login' })
-    } else {
-      try { await session.logout() } finally { uni.reLaunch({ url: '/pages/home/index' }) }
-    }
-  } catch (cause) { if (!(cause instanceof ApiError)) showError(cause) }
-  finally { busy.value = false }
-}
-function copyLink(url: string | null | undefined) {
-  if (url) uni.setClipboardData({ data: url })
-  else uni.showToast({ title: '暂未配置，请联系经营者', icon: 'none' })
+  try { await session.logout() }
+  catch (cause) { if (!(cause instanceof ApiError)) showError(cause) }
+  finally {
+    nicknameOpen.value = false
+    busy.value = false
+    uni.reLaunch({ url: '/pages/home/index' })
+  }
 }
 </script>
 
 <template>
-  <PageShell>
-    <template #header><AppHeader title="账号设置" back /></template>
-    <view v-if="session.user" class="content stack settings">
-      <view class="surface panel stack">
-        <text class="section-title">个人资料</text><text>账号：{{ session.user.username || '尚未设置' }}</text><text>登录手机号：{{ maskedPhone }}</text>
-        <input v-model="nickname" aria-label="昵称" placeholder="昵称" maxlength="64" /><UiButton class="primary-button" :disabled="busy" @click="act('rename')">保存昵称</UiButton>
+  <PageShell class="settings-page" header-background="#f9faf6">
+    <template #header><SettingsHeader class="overview-header" title="账号设置" /></template>
+    <view v-if="session.user" class="settings-content">
+      <view class="settings-card">
+        <view class="avatar-row">
+          <text>头像</text>
+          <view class="avatar-wrap"><image class="avatar" src="/static/assistant/avatar.png" mode="aspectFit" aria-label="默认头像" /></view>
+          <view class="avatar-divider" aria-hidden="true" />
+        </view>
+        <SettingsRow label="昵称" :value="session.user.nickname" :disabled="busy" @click="openNickname" />
+        <SettingsRow label="绑定手机" :value="maskedPhone" :disabled="busy" @click="navigate('phone')">
+          <text v-if="session.user.phone" class="phone-badge">已绑定</text>
+        </SettingsRow>
+        <SettingsRow label="我的宿舍" :value="shop.address.id ? shop.address.label : '去设置'" value-tone="primary" :disabled="busy" @click="shop.chooseAddress()" />
       </view>
-      <view v-if="!session.user.phone && session.user.hasPassword" class="surface panel stack">
-        <text class="section-title">首次绑定手机号</text>
-        <input v-model="phone" type="tel" aria-label="绑定手机号" placeholder="11位手机号" maxlength="11" />
-        <input v-model="bindPassword" password aria-label="绑定当前密码" placeholder="当前账号密码" maxlength="-1" />
-        <template v-if="!smsUnavailable"><input v-model="bindCode" type="number" aria-label="绑定验证码" placeholder="6位验证码" maxlength="6" /><UiButton class="soft-button" :disabled="busy || bindCooldown > 0" @click="sendCode('bind_phone')">{{ bindCooldown ? bindCooldown + '秒后重发' : '获取绑定验证码' }}</UiButton><UiButton class="primary-button" :disabled="busy" @click="act('bind')">绑定手机号</UiButton></template>
-        <text v-else class="muted">短信服务暂未开放</text>
+      <view class="settings-card">
+        <SettingsRow :label="session.user.hasPassword ? '修改登录密码' : '设置账号密码'" :disabled="busy" @click="navigate('password')" />
+        <SettingsRow label="支付密码设置" value="待开放" small @click="comingSoon" />
+        <SettingsRow label="第三方账号绑定" value="微信：待开放" small @click="comingSoon" />
       </view>
-      <view class="surface panel stack">
-        <text class="section-title">{{ session.user.hasPassword ? '修改密码' : '首次设置账号密码' }}</text>
-        <input v-if="session.user.hasPassword" v-model="currentPassword" password aria-label="当前密码" placeholder="当前密码" maxlength="-1" />
-        <template v-else>
-          <input v-model="username" aria-label="设置登录账号" placeholder="4～32位字母、数字或下划线" maxlength="32" />
-          <text class="muted">验证码发送到已绑定手机号 {{ maskedPhone }}</text>
-          <template v-if="!smsUnavailable"><input v-model="setupCode" type="number" aria-label="设置密码验证码" placeholder="6位验证码" maxlength="6" /><UiButton class="soft-button" :disabled="busy || setupCooldown > 0" @click="sendCode('set_password')">{{ setupCooldown ? setupCooldown + '秒后重发' : '获取设置密码验证码' }}</UiButton></template>
-          <text v-else class="muted">短信服务暂未开放</text>
-        </template>
-        <input v-model="newPassword" password aria-label="新密码" placeholder="新密码：15～128个字符" maxlength="-1" />
-        <input v-model="confirmPassword" password aria-label="确认新密码" placeholder="再次输入新密码" maxlength="-1" />
-        <text class="muted">成功后全部旧会话失效，需要重新登录。</text>
-        <UiButton v-if="session.user.hasPassword || !smsUnavailable" class="primary-button" :disabled="busy" @click="act('password')">{{ session.user.hasPassword ? '修改密码' : '设置账号密码' }}</UiButton>
+      <view class="settings-card preferences-card">
+        <view class="notification-row">
+          <text>消息通知设置</text>
+          <view class="notification-switch" role="switch" aria-label="消息通知设置" :aria-checked="false" :aria-disabled="true"><view class="switch-thumb" /></view>
+          <view class="notification-divider" aria-hidden="true" />
+        </view>
+        <SettingsRow label="清除缓存" value="—" small @click="comingSoon" />
+        <SettingsRow label="关于寝口袋" :value="'v' + version" small :disabled="busy" @click="navigate('about')" />
       </view>
-      <UiButton class="soft-button" @click="copyLink(shop.store?.userAgreementUrl)">复制用户协议链接</UiButton>
-      <UiButton class="soft-button" @click="copyLink(shop.store?.privacyPolicyUrl)">复制隐私政策链接</UiButton>
-      <UiButton class="soft-button" @click="copyLink(shop.store?.accountClosureUrl)">复制账户注销指引链接</UiButton>
-      <UiButton class="soft-button" @click="copyLink(shop.store?.supportContact)">复制客服联系入口</UiButton>
-      <UiButton class="primary-button" :disabled="busy" @click="act('logout')">退出登录</UiButton>
+      <UiButton class="logout-button" :disabled="busy" @click="logout">退出登录</UiButton>
     </view>
+    <BottomSheet :open="nicknameOpen" title="修改昵称" close-position="right" :disabled="busy" @close="nicknameOpen = false">
+      <view class="nickname-form">
+        <text class="nickname-label">昵称</text>
+        <input v-model="nickname" class="nickname-input" aria-label="昵称" placeholder="请输入昵称" maxlength="64" :disabled="busy" confirm-type="done" @confirm="saveNickname" />
+        <text class="nickname-hint">1～64个字符，取一个喜欢的名字吧</text>
+        <UiButton class="save-button" aria-label="保存" :disabled="busy" @click="saveNickname">{{ busy ? '保存中…' : '保存' }}</UiButton>
+      </view>
+    </BottomSheet>
   </PageShell>
 </template>
 
 <style scoped lang="scss">
-.settings input { min-height: 44px; padding: 8px; border: 1px solid #dce2d5; border-radius: 8px; font-size: 14px; }
+.settings-page { background: #f9faf6; }
+.overview-header { box-shadow: 0 1px 1px #0000000d; }
+.settings-content { display: flex; flex-direction: column; gap: 16px; padding: 16px 16px calc(32px + env(safe-area-inset-bottom, 0px)); }
+.settings-card { overflow: hidden; border-radius: 12px; background: #fff; box-shadow: 0 1px 2px #0000000d; }
+.avatar-row { position: relative; display: flex; min-height: 73px; align-items: center; justify-content: space-between; padding: 14px 16px; color: #1a1c1a; font-size: 14px; line-height: 20px; }
+.avatar-wrap { display: flex; width: 44px; height: 44px; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%; background: #bfeecb; }
+.avatar { width: 38px; height: 38px; }
+.avatar-divider, .notification-divider { position: absolute; right: 16px; bottom: 0; left: 16px; height: 1px; background: #edeeea; }
+.phone-badge { flex: none; padding: 2px 8px; border-radius: 99px; background: #d4ed79; color: #3e4c00; font-size: 10px; line-height: 14px; white-space: nowrap; }
+.preferences-card { padding-bottom: 16px; }
+.notification-row { position: relative; display: flex; min-height: 49px; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; color: #1a1c1a; font-size: 14px; line-height: 20px; }
+.notification-switch { display: flex; flex: none; width: 44px; height: 24px; align-items: center; padding: 2px; border-radius: 99px; background: #d4d9d2; }
+.switch-thumb { width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0000000d; }
+.logout-button { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: center; border-radius: 99px; background: #fff; color: #ba1a1a; font-size: 14px; line-height: 18px; box-shadow: 0 1px 1px #0000000d; }
+.nickname-form { display: flex; flex-direction: column; gap: 12px; padding: 12px 20px calc(24px + env(safe-area-inset-bottom, 0px)); }
+.nickname-label { color: #1a1c1a; font-size: 14px; line-height: 20px; }
+.nickname-input { width: 100%; height: 48px; padding: 0 16px; border-radius: 12px; background: #f3f4f0; color: #1a1c1a; font-size: 14px; }
+.nickname-hint { color: #717972; font-size: 12px; line-height: 18px; }
+.save-button { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: center; border-radius: 99px; background: #234d34; color: #fff; font-size: 14px; line-height: 20px; }
 </style>

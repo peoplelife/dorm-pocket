@@ -10,3 +10,5 @@ export const changePassword = (body: T.ChangePasswordRequest) => request<T.Chang
 export const sendSmsCode = (body: T.SendSmsCodeRequest) => request<T.SendSmsCodeResponse>('/auth/sms-codes', { method: 'POST', data: body })
 export const smsLogin = (body: T.SmsLoginRequest) => request<T.SmsLoginResponse>('/auth/sms-login', { method: 'POST', data: body })
 export const bindPhone = (body: T.BindPhoneRequest) => request<T.BindPhoneResponse>('/account/phone', { method: 'PUT', data: body })
+export const changePhone = (body: T.ChangePhoneRequest) => request<T.ChangePhoneResponse>('/account/phone', { method: 'PATCH', data: body })
+export const resetPassword = (body: T.ResetPasswordRequest) => request<T.ResetPasswordResponse>('/auth/password-reset', { method: 'POST', data: body })

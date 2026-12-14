@@ -21,5 +21,6 @@ public interface SmsStore {
             String purpose,
             Long customerId,
             String hash,
-            Instant expiresAt) {}
+            Instant expiresAt,
+            String credentialStamp) {}
 }

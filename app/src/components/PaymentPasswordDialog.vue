@@ -8,8 +8,13 @@ const props = defineProps<{ payment: CreatePaymentResponse | null; confirming: b
 const emit = defineEmits<{ confirm: [password: string]; cancel: [] }>()
 const password = ref('')
 const submitted = ref(false)
-const amount = computed(() => ((props.payment?.amountCents ?? 0) / 100).toFixed(2))
-const paymentLabel = computed(() => props.payment?.scene.startsWith('wechat_') ? '微信支付' : '支付宝支付')
+// 关闭时 payment 会立即清空，退场期间保留最后的展示金额和渠道。
+const summary = ref({ amountCents: 0, scene: '' })
+watch(() => props.payment, payment => {
+  if (payment) summary.value = { amountCents: payment.amountCents, scene: payment.scene }
+}, { immediate: true })
+const amount = computed(() => (summary.value.amountCents / 100).toFixed(2))
+const paymentLabel = computed(() => summary.value.scene.startsWith('wechat_') ? '微信支付' : '支付宝支付')
 const digits = [
   { value: '1', letters: '' }, { value: '2', letters: 'ABC' }, { value: '3', letters: 'DEF' },
   { value: '4', letters: 'GHI' }, { value: '5', letters: 'JKL' }, { value: '6', letters: 'MNO' },

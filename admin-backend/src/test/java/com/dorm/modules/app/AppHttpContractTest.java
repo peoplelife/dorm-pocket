@@ -51,7 +51,22 @@ class AppHttpContractTest {
     @MockBean CatalogService catalog;
     @MockBean AdminAuthService templateAccounts;
     @MockBean PaymentService payments;
+    @MockBean com.dorm.business.group.service.GroupService groups;
     private static final String TOKEN = "a".repeat(43);
+
+    @Test
+    void myGroupListRequiresBearerAndReturnsAPage() throws Exception {
+        mvc.perform(get("/v1/app/groups")).andExpect(status().isUnauthorized());
+        when(accounts.authenticate(TOKEN)).thenReturn(new CustomerSession(7, new byte[32]));
+        when(groups.page(7, "current", 1, 20)).thenReturn(
+                new com.dorm.business.group.model.GroupModels.Page(List.of(), 1, 20, 0));
+        mvc.perform(get("/v1/app/groups")
+                        .header("Authorization", "Bearer " + TOKEN)
+                        .param("scope", "current"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.items").isArray());
+    }
 
     @Test
     void paymentConfirmationRequiresBearerAndValidPasswordAndReturnsTheResultEnvelope() throws Exception {
@@ -291,6 +306,29 @@ class AppHttpContractTest {
     }
 
     @Test
+    void catalogSortQueryBindsLowercaseValuesAndDefaultsToDefault() throws Exception {
+        var empty = new CatalogModels.ProductPage(List.of(), 1, 20, 0);
+        when(catalog.products(null, null, CatalogModels.ProductSort.DEFAULT, 1, 20))
+                .thenReturn(empty);
+        when(catalog.products(null, null, CatalogModels.ProductSort.SALES, 1, 20))
+                .thenReturn(empty);
+        when(catalog.products(null, null, CatalogModels.ProductSort.GROUP_PRICE, 1, 20))
+                .thenReturn(empty);
+
+        mvc.perform(get("/v1/app/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isArray());
+        mvc.perform(get("/v1/app/products").param("sortBy", "sales"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/v1/app/products").param("sortBy", "group_price"))
+                .andExpect(status().isOk());
+
+        verify(catalog).products(null, null, CatalogModels.ProductSort.DEFAULT, 1, 20);
+        verify(catalog).products(null, null, CatalogModels.ProductSort.SALES, 1, 20);
+        verify(catalog).products(null, null, CatalogModels.ProductSort.GROUP_PRICE, 1, 20);
+    }
+
+    @Test
     void unsupportedContentTypeKeepsProtocolStatusAndUniformResult() throws Exception {
         mvc.perform(
                         post("/v1/app/auth/register")
@@ -313,7 +351,7 @@ class AppHttpContractTest {
     }
 
     @Test
-    void exactlyThirtyFiveAppRoutesMatchTheApprovedContract() {
+    void appRoutesMatchTheApprovedContract() {
         Set<String> actual = new TreeSet<>();
         routes.getHandlerMethods()
                 .forEach(
@@ -335,6 +373,8 @@ class AppHttpContractTest {
                         "POST /v1/app/auth/sms-codes",
                         "POST /v1/app/auth/sms-login",
                         "PUT /v1/app/account/phone",
+                        "PATCH /v1/app/account/phone",
+                        "POST /v1/app/auth/password-reset",
                         "GET /v1/app/shop",
                         "GET /v1/app/account/addresses",
                         "POST /v1/app/account/addresses",
@@ -345,6 +385,7 @@ class AppHttpContractTest {
                         "GET /v1/app/products/{productId}",
                         "POST /v1/app/variants/batch-query",
                         "POST /v1/app/groups",
+                        "GET /v1/app/groups",
                         "GET /v1/app/groups/{groupId}",
                         "GET /v1/app/group-invitations/{invitationCode}",
                         "POST /v1/app/group-invitations/{invitationCode}/join",
@@ -403,8 +444,16 @@ class AppHttpContractTest {
                                         "/components/schemas/AppRegisterRequest/properties/acceptedTerms/type")
                                 .asText())
                 .isEqualTo("boolean");
+        assertThat(app.at("/paths/~1v1~1app~1auth~1password-reset/post/security").isMissingNode()).isTrue();
+        assertThat(app.at("/paths/~1v1~1app~1account~1phone/patch/security/0/appSession").isArray()).isTrue();
         assertThat(app.at("/components/schemas/AppCustomer/properties/id/type").asText())
                 .isEqualTo("string");
+        assertThat(
+                        app.at("/paths/~1v1~1app~1products/get/parameters").toString())
+                .contains(
+                        "\"name\":\"sortBy\"",
+                        "\"default\":\"default\"",
+                        "\"enum\":[\"default\",\"sales\",\"group_price\"]");
         assertThat(app.at("/components/schemas/AppOrderQuoteRequest/required").toString())
                 .contains("mode");
         assertThat(app.at("/components/schemas/AppOrderCreateRequest/required").toString())
@@ -418,9 +467,13 @@ class AppHttpContractTest {
                 List.of(
                         "AppRegisterRequest",
                         "AppPasswordLoginResponse",
+                        "AppPhoneChangeRequest",
+                        "AppPasswordResetRequest",
                         "AppCustomer",
                         "AppCategory",
                         "AppGroupDetail",
+                          "AppGroupSummary",
+                          "AppGroupPage",
                         "AppOrderQuote",
                         "AppPaymentCreated",
                         "AppPaymentConfirmRequest",
