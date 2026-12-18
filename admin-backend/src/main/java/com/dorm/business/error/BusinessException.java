@@ -35,6 +35,7 @@ public class BusinessException extends RuntimeException {
                     case INVALID_CREDENTIALS -> "账号或密码错误";
                     case FORBIDDEN -> "当前账户无操作权限";
                     case NOT_FOUND -> "内容不存在或无权读取";
+                    case CONFLICT -> "数据已变化，请刷新核对后重试";
                     case PRICE_CHANGED -> "价格或费用已变化，请重新确认";
                     case OUT_OF_STOCK -> "商品库存不足或已不可售";
                     case GROUP_CHANGED -> "拼单已变化，请刷新后确认";

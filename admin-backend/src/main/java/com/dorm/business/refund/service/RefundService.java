@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 @Service
 public class RefundService {
@@ -137,6 +138,11 @@ public class RefundService {
     /** Internal operating action. There is deliberately no public App approval endpoint. */
     public void review(
             long requestId, boolean approve, String handler, String note, boolean stopFulfilment) {
+        review(requestId, approve, handler, note, stopFulfilment, ignored -> {});
+    }
+
+    public void review(long requestId, boolean approve, String handler, String note,
+                       boolean stopFulfilment, Consumer<String> audit) {
         if (handler == null
                 || handler.isBlank()
                 || handler.length() > 80
@@ -150,8 +156,14 @@ public class RefundService {
                     PaymentOrderRow order = payments.lockOrderWithGroup(reference.orderId());
                     PaymentEntity payment = payments.lockPayment(reference.paymentId());
                     RefundRequestEntity row = mapper.lockRequest(requestId);
-                    if (!Set.of("pending_review", "failed").contains(row.status()))
+                    if (!Set.of("pending_review", "failed").contains(row.status())) {
+                        if (approve && Set.of("approved", "processing", "succeeded").contains(row.status())
+                                || !approve && "rejected".equals(row.status())) {
+                            audit.accept("stage=review_replay;status=" + row.status());
+                            return;
+                        }
                         throw BusinessException.of(BusinessFailure.REFUND_UNAVAILABLE);
+                    }
                     if (approve) {
                         Long active = mapper.active(payment.id());
                         if (active != null && active != requestId)
@@ -169,12 +181,26 @@ public class RefundService {
                     }
                     mapper.review(
                             requestId, approve ? "approved" : "rejected", note, handler, now());
+                    audit.accept("stage=review;decision=" + (approve ? "approve" : "reject"));
                 });
     }
 
     /** Starts an approved refund or queries its original merchant number after an unknown outcome. */
     public void executeApproved(long requestId) {
-        Prepared prepared = prepare(requestId);
+        executeApproved(requestId, "system:refund-reconciliation", ignored -> {});
+    }
+
+    public void executeApproved(long requestId, Consumer<String> audit) {
+        executeApproved(requestId, "system:refund-reconciliation", audit);
+    }
+
+    public void executeApproved(long requestId, String initiatedBy, Consumer<String> audit) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Channel refund must run outside a database transaction");
+        if (initiatedBy == null || !initiatedBy.matches("admin:[1-9][0-9]{0,18}|system:refund-reconciliation"))
+            throw BusinessException.of(BusinessFailure.INVALID_INPUT);
+        Objects.requireNonNull(audit);
+        Prepared prepared = prepare(requestId, initiatedBy, audit);
         if (prepared == null) return;
         PaymentGateway.RefundResult result;
         try {
@@ -184,15 +210,25 @@ public class RefundService {
                             : gateway.queryRefund(command(prepared));
         } catch (RuntimeException failure) {
             tx.executeWithoutResult(
-                    ignored -> mapper.transactionProcessing(prepared.transaction.id(), now()));
+                    ignored -> {
+                        payments.lockOrderWithGroup(prepared.request.orderId());
+                        payments.lockPayment(prepared.payment.id());
+                        var request = mapper.lockRequest(requestId);
+                        var transaction = mapper.lockTransaction(prepared.transaction.id());
+                        if (Set.of("created", "processing").contains(transaction.status())) {
+                            mapper.transactionProcessing(transaction.id(), now());
+                            mapper.requestStatus(request.id(), "processing", now());
+                        }
+                        audit.accept("stage=channel_unknown;transactionId=" + transaction.id());
+                    });
             throw failure instanceof BusinessException dorm
                     ? dorm
                     : BusinessException.of(BusinessFailure.DEPENDENCY_UNAVAILABLE);
         }
-        applyVerified(prepared, result);
+        applyVerified(prepared, result, audit);
     }
 
-    private Prepared prepare(long requestId) {
+    private Prepared prepare(long requestId, String initiatedBy, Consumer<String> audit) {
         RefundRequestEntity reference = mapper.request(requestId);
         if (reference == null) throw BusinessException.of(BusinessFailure.NOT_FOUND);
         return tx.execute(
@@ -200,12 +236,18 @@ public class RefundService {
                     payments.lockOrderWithGroup(reference.orderId());
                     PaymentEntity payment = payments.lockPayment(reference.paymentId());
                     RefundRequestEntity request = mapper.lockRequest(requestId);
-                    if ("succeeded".equals(request.status())) return null;
+                    if ("succeeded".equals(request.status())) {
+                        audit.accept("stage=already_succeeded");
+                        return null;
+                    }
                     if (!Set.of("approved", "processing").contains(request.status()))
                         throw BusinessException.of(BusinessFailure.REFUND_UNAVAILABLE);
                     int remaining = assertBudget(payment, request);
                     RefundTransactionEntity active = mapper.activeTransaction(requestId);
-                    if (active != null) return new Prepared(request, payment, active, false);
+                    if (active != null) {
+                        audit.accept("stage=reuse_original;transactionId=" + active.id());
+                        return new Prepared(request, payment, active, false);
+                    }
                     if (remaining == 0)
                         throw BusinessException.of(BusinessFailure.REFUND_UNAVAILABLE);
                     // The merchant number is committed before any channel call; unknown results
@@ -213,11 +255,13 @@ public class RefundService {
                     NewRefundTransactionEntity row = new NewRefundTransactionEntity();
                     row.refundRequestId = requestId;
                     row.provider = payment.provider();
+                    row.initiatedBy = initiatedBy;
                     row.amountCents = remaining;
                     row.merchantRefundNo = "R" + UUID.randomUUID().toString().replace("-", "");
                     row.now = now();
                     mapper.createTransaction(row);
                     mapper.requestStatus(requestId, "processing", row.now);
+                    audit.accept("stage=prepared_original;transactionId=" + row.id);
                     return new Prepared(request, payment, mapper.transaction(row.id), true);
                 });
     }
@@ -241,7 +285,7 @@ public class RefundService {
         return (int) remaining;
     }
 
-    private void applyVerified(Prepared prepared, PaymentGateway.RefundResult result) {
+    private void applyVerified(Prepared prepared, PaymentGateway.RefundResult result, Consumer<String> audit) {
         validate(prepared.transaction, result);
         tx.executeWithoutResult(
                 ignored -> {
@@ -256,13 +300,15 @@ public class RefundService {
                                 && !Objects.equals(
                                         transaction.providerRefundNo(), result.providerRefundNo()))
                             throw BusinessException.of(BusinessFailure.DEPENDENCY_UNAVAILABLE);
+                        audit.accept("stage=verified_replay;status=succeeded");
                         return;
                     }
-                    if ("failed".equals(transaction.status())) return;
+                    if ("failed".equals(transaction.status())) { audit.accept("stage=verified_replay;status=failed"); return; }
                     LocalDateTime current = now();
                     if (Set.of("created", "processing").contains(result.status())) {
                         mapper.transactionProcessing(transaction.id(), current);
                         mapper.requestStatus(request.id(), "processing", current);
+                        audit.accept("stage=verified;status=processing;transactionId=" + transaction.id());
                         return;
                     }
                     if ("succeeded".equals(result.status())) {
@@ -284,6 +330,7 @@ public class RefundService {
                             current);
                     if ("failed".equals(result.status())) {
                         mapper.requestStatus(request.id(), "failed", current);
+                        audit.accept("stage=verified;status=failed;transactionId=" + transaction.id());
                         return;
                     }
                     long confirmed = mapper.succeededForRequest(request.id());
@@ -291,6 +338,8 @@ public class RefundService {
                             request.id(),
                             confirmed == request.amountCents() ? "succeeded" : "processing",
                             current);
+                    audit.accept("stage=verified;status=" + (confirmed == request.amountCents() ? "succeeded" : "processing")
+                            + ";transactionId=" + transaction.id());
                     if (Objects.equals(order.acceptedPaymentId(), payment.id())
                             && mapper.succeededForPayment(payment.id())
                                     == payment.receivedAmountCents()) {

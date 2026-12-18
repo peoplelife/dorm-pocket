@@ -22,8 +22,8 @@ export default defineComponent({
 						<ElHeader>
 							<div class="header-lf">
 								<div class="logo">
-									<img src="" />
-									<span class="logo-text">后台管理系统模板</span>
+									<img class="logo-mark" src="/app-icon.png" alt="寝口袋 Logo" />
+									<span class="logo-text">寝口袋 · 经营后台</span>
 								</div>
 								<ToolBarLeft />
 							</div>

@@ -1,91 +1,47 @@
-# 寝口袋数据库初始化
+# 数据库初始化
 
-适用工程：`admin-backend`，MySQL 8.4、InnoDB、utf8mb4。开发、测试、生产的库名均为 `dorm_pocket`，通过数据库实例和连接凭据区分。
+当前后端只维护两份初始化 SQL，适用于 MySQL 8.4、InnoDB、utf8mb4。库名统一为 `dorm_pocket`，不同环境通过连接实例与凭据区分。
 
-## 文件与内容
-
-| 文件 | 内容 | 使用时机 |
-|---|---|---|
-| [init.sql](init.sql) | 建库、后管6表、App17表、后管基础数据、默认管理员及App联调示例目录 | 新建空库，手工完整导入 |
-| [00_database.sql](00_database.sql) | 创建并选择 dorm_pocket，设置会话UTC | 分步初始化时先执行 |
-| [01_admin_schema.sql](01_admin_schema.sql) | 后管6表及字段说明、索引、外键 | 尚无后管表时执行一次 |
-| [02_admin_seed.sql](02_admin_seed.sql) | 角色、菜单、按钮权限、角色授权、管理员与密码哈希 | 后管空表初始化时执行一次 |
-| [03_app_seed.sql](03_app_seed.sql) | 示例店铺、5分类、2商品、4规格及首次入库流水 | App17表就绪后执行；可单独重复执行 |
-| [04_verify.sql](04_verify.sql) | 只读核对表、菜单、关联、授权、管理员、商品和库存流水余额 | 导入后或排查时可重复执行 |
-| [build-init.mjs](build-init.mjs) | 从源文件生成/校验完整SQL | SQL源文件修改后执行 |
-| [App V1](../src/main/resources/db/dorm-migration/V1__app_business.sql) | App业务表的唯一源文件 | 手工包由此生成，或由Flyway执行 |
-
-后管表：`users`、`roles`、`menus`、`user_roles`、`role_menus`、`user_oauth_accounts`。保留当前模板物理列 `menus.buttonPermission`，与已有Entity/Mapper一致。
-
-App表：`customers`、`customer_sessions`、`shop_settings`、`customer_addresses`、`categories`、`products`、`product_variants`、`stock_movements`、`shopping_groups`、`shopping_group_members`、`shopping_group_items`、`orders`、`order_items`、`payments`、`refund_requests`、`refund_transactions`、`deliveries`。共23张业务/系统表；Flyway路线额外有1张历史表。
-
-## 后管基础数据
-
-| 数据 | 初始内容 |
+| 文件 | 内容 |
 |---|---|
-| 角色 | super_admin 超级管理员、admin 管理员、user 普通用户 |
-| 系统菜单 | 首页、系统管理、用户管理、角色管理、菜单管理、系统工具、表单构建 |
-| AI菜单 | AI目录、知识库问答、知识库检索评测、页面生成 |
-| 按钮权限 | 用户查询/新增/修改/删除/导出，角色与菜单查询/新增/修改/删除，公开文件管理 |
-| 超级管理员、管理员授权 | 当前25条菜单/按钮全部授权；超级管理员仍遵循现有代码的全部权限规则 |
-| 普通用户授权 | 首页、AI目录、知识库问答、页面生成，共4条；不授予系统管理、评测菜单、公开文件写权限 |
-| 初始管理员 | 用户名 `admin`，密码 `Dorm@123456`；SQL中仅保存Argon2id哈希，关联super_admin角色 |
+| [schema.sql](schema.sql) | 创建数据库与全部24张表，包含完整字段、索引、外键和CHECK约束；不插入数据 |
+| [seed.sql](seed.sql) | 初始管理员、5个角色、页面/按钮权限、店铺及商品样例；不创建业务表 |
 
-不导入模板的真实账号、手机号、第三方绑定或历史数据。`user` 是后管普通角色，与App的 `customers` 不是同一种用户。尚未实现的经营端商品/订单管理不生成空菜单。AI的会话、向量库与评测内容由Python服务维护，原PostgreSQL/Alembic不并入这份MySQL脚本。
+不再维护拆分 SQL、拼接生成器或 Flyway 迁移副本，结构和种子直接在这两个文件中修改。服务启动不自动建库、建表或导入种子。
 
-## 路线一：空库完整手工导入
+## 执行顺序
 
-1. 连接目标MySQL实例，在Navicat、DataGrip或MySQL客户端执行完整 [init.sql](init.sql)。它已包含建库、`USE dorm_pocket`、后管及App示例数据，不需要再逐个执行00/01/02/03或App V1。
-2. 导入时已创建默认管理员和App示例目录，直接执行 [04_verify.sql](04_verify.sql)。预期23张表、3个角色、25条菜单/按钮、54条角色菜单关系、1个管理员及1条用户角色关系；另有1条店铺配置、5个分类、2个商品、4个规格及4条首次入库流水。孤儿关联与库存核对违规计数均为0。
-3. 在对应dev/test/prod的YAML填写数据源，默认dev；生产激活prod，无需叠加dorm。保持 `spring.flyway.enabled: false`（默认值）。
+1. 在 Navicat、DataGrip 或 MySQL 客户端连接目标 MySQL 实例，完整执行 `schema.sql`。
+2. 在同一实例完整执行 `seed.sql`。两份文件均包含 `USE dorm_pocket`，执行前核对连接实例。
+3. 在所选 dev/test/prod YAML 配置数据库连接后启动后端。默认 dev，不需要额外数据库迁移开关。
 
-这条路线没有Flyway历史，不能随后直接开启V1迁移，否则会因表已存在失败。以后转用Flyway时，先在确认结构与V1一致的前提下，通过Flyway工具将当前版本显式 `baseline` 为 `1`，然后只执行V2及后续迁移；不要手写/伪造历史表。需要从第一天由Flyway管理App结构时，选择路线二。
+`schema.sql` 用于首次初始化，不删除或覆盖已有表；已有同名表时会报错停止。它不是既有库的增量升级脚本。本次文件整理不会连接或修改现有业务库。
 
-完整包与01/02只用于首次初始化，遇到已有同名表/角色会报错停止，不删除、覆盖或重置已有内容。只有03可在其首次导入后的库中单独重导。数据库工具须遇错停止；失败后回滚当前事务并关闭该会话，修复原因后再处理，不把完整包当作可反复执行的补丁。
+`seed.sql` 整体使用一个事务，首先锁定单店配置行以串行化并发导入。客户端须遇错停止、执行 `ROLLBACK` 并关闭连接，不要在其他业务事务内运行；余额、初始库存流水及其余种子一起提交或回滚。
 
-## 路线二：后管手工初始化，App交给Flyway
+## 初始数据
 
-1. 在同一目标连接依次执行00、01、02，02已包含默认管理员及密码哈希。此时不要导入 `init.sql` 或手工执行App V1。
-2. 在所选环境YAML配置 `spring.flyway.enabled: true` 后启动后端，Flyway沿用 `dorm_schema_history`、`baseline-version=0`，在已有后管表的库中登记基线并执行App V1。
-3. App V1成功后，在同一目标库单独执行 [03_app_seed.sql](03_app_seed.sql)，再执行04核对。03不是Flyway迁移，不在启动时自动执行。预期23张表加1张Flyway历史表及上述App示例目录；后续可保持Flyway开启，按新迁移版本演进。已有后管库不执行00/01/02覆盖初始化，先确认6表结构及当前授权，再按实际差异编写增量迁移。
+- 后管角色：`super_admin`、`admin`、`user`、`operations_manager`、`clerk`。经营角色不自动绑定现存工作人员。
+- 默认管理员：用户名 `admin`，初始密码 `Dorm@123456`，关联 `super_admin`。SQL 只保存预生成的 Argon2id 哈希，登录和新增后台账号继续校验/保存哈希。
+- 页面和按钮：原系统/AI菜单及实际实现的经营页面，对应当前 Controller 权限。经营管理员拥有经营和图片上传权限；店员只有商品/库存只读与订单履约权限。
+- App 样例：1条店铺配置、5分类、2商品、4规格和4条首次入库流水。不会创建客户、地址、拼单、订单、支付、退款或配送记录；审计初始为空。
 
-两条路线共用未修改的App V1，没有第二份独立维护的App建表结构。
+重复执行种子只补缺失记录，保留已有管理员密码与状态、角色定义、菜单修改、人员关系、已撤销权限，以及商品资料、价格、实存、占用和历史流水。默认角色授权只在该角色首次创建时添加，默认管理员关联也只在该账号首次创建时添加。新增规格才写首次入库流水，不能通过重导为既有规格补货。
 
-## 默认管理员
+样例固定ID为分类10001～10005、商品20001～20002、规格30001～30004；首次向已有数据的库导入前须确认这些ID未被其他业务占用，脚本不按名称合并数据。
 
-- 用户名：`admin`
-- 密码：`Dorm@123456`
-- 角色：`super_admin`（超级管理员）
+商品图片来自 App 随包 `/static/home/sea-salt-chips.png` 与 `/static/home/cocoa-cookies.png`。H5由App站点提供，iOS/Android使用随包资源；Java不托管这些图片。上线时应改为实际商品图片地址。
 
-直接导入完整init.sql，或分步执行02_admin_seed.sql，即会创建该账号及角色关系；无需生成密码、填写会话变量或运行额外工具。数据库users.password保存预先生成的Argon2id哈希，后管登录及后续新增用户继续使用Argon2id校验/存储。
+样例配送费100分、满2000分免配送、预计15～30分钟、支付时限15分钟、拼单2～6人且开放30分钟，以及样例价格/库存均只供联调，正式值由经营方确认。店铺全天开放，没有营业开关或楼栋白名单；客服、协议、隐私政策和注销指引需要正式有效内容。
 
-登录接口为 `POST /v1/auth/login`，请求正文：
+当前支付为占位渠道，不发生真实扣款；`canOrder=true` 仅表示店铺配置与当前端支付选项齐备，不代表真实渠道已开通。真实短信、支付和退款另行接入。
 
-```json
-{"username":"admin","password":"Dorm@123456"}
-```
+## 结构范围与验证
 
-## App商品与经营配置
+后管6表：`users`、`roles`、`menus`、`user_roles`、`role_menus`、`user_oauth_accounts`。
 
-完整初始化包含03的联调样例，完全依据新17表，不读取旧后端表或接口。5个分类为膨化零食、饼干糕点、坚果炒货、糖果巧克力、饮料冲调；后3类暂为空。2个商品为海盐薯片、可可曲奇，各有单袋/双袋2个规格。价格为整数分，规格初始实存依次80、40、60、30，占用均为0；每个规格都有同事务写入的1条`restock`流水，不伪造客户、地址、团、订单、支付、退款或配送数据。
+App17表：`customers`、`customer_sessions`、`shop_settings`、`customer_addresses`、`categories`、`products`、`product_variants`、`stock_movements`、`shopping_groups`、`shopping_group_members`、`shopping_group_items`、`orders`、`order_items`、`payments`、`refund_requests`、`refund_transactions`、`deliveries`。
 
-商品及前2类图片使用App随包资源 `/static/home/sea-salt-chips.png` 与 `/static/home/cocoa-cookies.png`。H5由App前端站点提供，iOS/Android从随包静态目录加载；Java不托管这些图片。其余分类`icon_url=NULL`，页面使用分类首字兜底。替换实际商品时应一起更换图片，不能将这些地址当作独立图片CDN。
+另有经营审计表 `operation_logs`，合计24表。`payments.funding_source` 与 `refund_transactions.initiated_by` 直接包含在建表中，不另执行加列脚本。
 
-店铺样例为配送费100分、满2000分免配送、预计15～30分钟、支付时限15分钟、拼单2～6人且开放30分钟；这些数值及商品价格/库存只用于本地联调，不确认正式经营规则。上线前由经营方核实并替换。客服、用户协议、隐私政策和注销指引暂为NULL，须填写正式有效内容后再开放相关能力。店铺全天开放，没有营业开关或楼栋白名单。短信和支付仍依赖真实渠道适配；导入样例不会开通支付，默认支付适配器下`/v1/app/shop`仍返回`canOrder=false`。
-
-03使用固定ID：分类10001～10005、商品20001～20002、规格30001～30004。首次执行仅用于新App库，须先确认这些ID没有其他含义的数据；脚本以ID识别原样例，不按已改过的名称合并数据。首次执行后可以单独重导：已有配置、分类、商品及规格的名称、价格、开关、顺序、时间和库存全部保留，已有流水不改不补；只创建缺失ID，并为本次新建的规格写首次入库。已售罄或有订单占用的规格不会重新补满。商品/规格采用停用方式退出经营，不要物理删除样例ID后用重导代替库存调整。
-
-03在一个事务中执行，先通过单店行排他锁串行化并发重导，新规格插入时持有规格锁，余额与流水一起提交；入库流水失败时整笔回滚。客户端必须遇错停止、回滚并关闭连接，不要在其他业务事务内运行。后续真实补货、盘点、占用、释放和实扣仍由库存领域按锁及流水规范执行，不通过重导修改库存。
-
-## 维护与验证
-
-```powershell
-# admin-backend目录；生成完整包或检查它与源文件一致。
-node sql/build-init.mjs
-node sql/build-init.mjs --check
-
-# JDK21；真实MySQL使用隔离实例，环境变量规则见App运行说明。
-mvn -ntp "-Dtest=DatabaseInitializationMySqlTest,AdminPasswordLoginTest" test
-```
-
-真实测试覆盖完整导入及Flyway后单独导入03、管理员登录与普通用户权限边界、菜单组件存在性、账户/角色/OAuth关联约束、默认管理员直接登录、重复导入不重置密码、商品目录及详情可读、支付未开通时不可下单、库存余额/流水一致、重导保留经营改动与已占用库存、并发重导及流水失败整笔回滚。更多环境配置见 [App运行说明](../docs/app-api.md) 和 [后端README](../README.md)。
+自动化测试使用随机隔离库读取同一份 `schema.sql`，需要初始数据的用例再执行 `seed.sql`；测试仅替换数据库选择，验证实际 SQL、登录/RBAC、重跑保留、并发及失败回滚。测试连接与环境约束见 [App运行说明](../docs/app-api.md)。

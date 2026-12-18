@@ -10,6 +10,7 @@ import com.dorm.modules.admin.dto.menu.MenuResponse;
 import com.dorm.modules.admin.dto.menu.MenuUpdateRequest;
 import com.dorm.modules.admin.dto.validation.SchemaInput;
 import com.dorm.modules.admin.service.menu.AdminMenuService;
+import com.dorm.modules.admin.service.management.AdminSystemMutationService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -38,9 +39,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "菜单管理", description = "菜单、页面与按钮权限")
 public class AdminMenuController {
     private final AdminMenuService menuService;
+    private final AdminSystemMutationService mutations;
 
-    public AdminMenuController(AdminMenuService menuService) {
+    public AdminMenuController(AdminMenuService menuService, AdminSystemMutationService mutations) {
         this.menuService = menuService;
+        this.mutations = mutations;
     }
 
     @GetMapping("/me/menus")
@@ -93,7 +96,7 @@ public class AdminMenuController {
             @Valid @RequestBody MenuCreateRequest request,
             @Parameter(hidden = true) @RequestAttribute(TraceIdFilter.ATTRIBUTE_NAME)
                     String traceId) {
-        return Result.ok(menuService.create(request), "菜单创建成功", traceId);
+        return Result.ok(mutations.createMenu(request), "菜单创建成功", traceId);
     }
 
     @PatchMapping("/menus/{id}")
@@ -114,7 +117,7 @@ public class AdminMenuController {
             @Parameter(hidden = true) @RequestAttribute(TraceIdFilter.ATTRIBUTE_NAME)
                     String traceId) {
         return Result.ok(
-                menuService.update(SchemaInput.positiveId(id), request), "菜单信息更新成功", traceId);
+                mutations.updateMenu(SchemaInput.positiveId(id), request), "菜单信息更新成功", traceId);
     }
 
     @DeleteMapping("/menus/{id}")
@@ -132,6 +135,6 @@ public class AdminMenuController {
                             schema = @Schema(type = "integer", format = "int64", minimum = "1"))
                     @PathVariable
                     String id) {
-        menuService.delete(SchemaInput.positiveId(id));
+        mutations.deleteMenu(SchemaInput.positiveId(id));
     }
 }

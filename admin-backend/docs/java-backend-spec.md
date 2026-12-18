@@ -5,7 +5,7 @@
 维护方式：项目规则由根目录 `AGENTS.md` 触发；本文件是详细规范。
 更新日期：2026-11-26
 
-> 寝口袋App例外：新增 /v1/app/** 按根spec和业务设计2.5使用独立opaque数据库Bearer、真实HTTP业务错误与Result（删除/退出也有包装）。模板其余路由保留本规范原行为。App实现、显式启用的Flyway及独立MySQL/Redis测试见[App运行说明](app-api.md)。
+> 寝口袋App例外：新增 /v1/app/** 按根spec和业务设计2.5使用独立opaque数据库Bearer、真实HTTP业务错误与Result（删除/退出也有包装）。模板其余路由保留本规范原行为。App实现、两份SQL手工初始化及独立MySQL/Redis测试见[App运行说明](app-api.md)。
 
 > 当前包结构已按[模块与工程规范](module-architecture.md)迁移：modules/admin、modules/app、modules/ai 区分入口，共享业务放 business，技术共享放 common。该文件是目录与依赖边界的唯一详细规则；App已直接接入新后端/v1/app，旧backend保留但不再供App调用。
 
@@ -133,7 +133,8 @@ Controller -> Service -> Mapper -> Database
 - 查询条件、排序和分页参数必须经过白名单或范围校验；分页默认值和上限必须明确。
 - 列表和导出不得新增逐条查询（N+1）；需要关联数据时优先批量查询或投影。无法避免时在变更说明中写出原因和数据量边界。
 - update/delete 必须有明确条件；禁止没有 where 的破坏性 SQL。
-- 数据库字段、索引或表结构变化不能只改 Entity；必须说明迁移方式。当前项目不自动执行建表或迁移，不得悄悄依赖启动时建表。
+- 数据库字段、索引或表结构变化不能只改 Entity；同步维护 [schema.sql](../sql/schema.sql) 中的建库和24表完整定义，全部种子仅维护在 [seed.sql](../sql/seed.sql)。当前工程不使用Flyway依赖、配置或生产迁移目录，不增加分段SQL、组合SQL或生成器；应用启动不建表或改表。已有库结构差异单独核对，不把建表脚本视为自动升级工具。
+- 种子重跑保留已有密码、角色/菜单授权、商品资料、实存/占用和历史流水，不自动分配现有工作人员角色或恢复已撤权项；执行条件见[SQL说明](../sql/README.md)。未获明确授权不连接业务库。
 - 时间使用 `java.time` 类型并明确时区；项目持久化时间按现有 UTC 约定处理。
 
 ## 7. 测试与验证

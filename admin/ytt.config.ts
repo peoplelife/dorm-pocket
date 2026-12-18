@@ -2,7 +2,7 @@ import { ChangeCase, defineConfig } from 'yapi-to-typescript';
 import { promises as fs } from 'fs';
 const apiDirPath = 'src/api/modules';
 const apiExportPath = 'src/api/index.ts';
-const openApiUrl = process.env.OPENAPI_URL || 'http://127.0.0.1:4523/export/openapi/2?version=3.0';
+const openApiUrl = process.env.OPENAPI_URL || 'http://127.0.0.1:3000/v3/api-docs';
 // 用于记录本次生成的文件路径
 const generatedFilePaths = new Set<string>();
 const getName = (dir: string, name: string, changeCase: ChangeCase) => {
@@ -50,6 +50,9 @@ export default defineConfig(
 			outputFilePath: (interfaceInfo) => getOutputFilePath(interfaceInfo),
 			requestFunctionFilePath: 'src/utils/request.ts',
 			dataKey: 'data',
+			preproccessInterface: (info) => (info.path.startsWith('/v1/app/') ? false : info),
+			setRequestFunctionExtraInfo: (info) =>
+				/^\/v1\/(?:admin|users|roles|menus)(?:\/|$)/.test(info.path) ? { recoverAuthorization: true } : {},
 			comment: {
 				requestHeader: true
 			},

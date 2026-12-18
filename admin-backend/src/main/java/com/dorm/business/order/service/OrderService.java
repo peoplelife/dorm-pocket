@@ -286,7 +286,7 @@ public class OrderService {
                                         + "}";
                         mapper.insert(row);
                         for (var item : quote.items()) mapper.insertItem(row.id, item, timestamp);
-                        inventory.reserve(row.id);
+                        inventory.reserve(row.id, "customer:" + customer);
                         if (row.groupId != null) groups.lockForOrder(row.groupId, timestamp);
                         return new Creation(created(mapper.order(row.id)), true);
                     });
@@ -588,10 +588,21 @@ public class OrderService {
         String actual = reason == null || reason.isBlank() ? "客户取消" : reason.strip();
         if (actual.length() > 240) throw BusinessException.field("reason", "取消原因最多240字");
         payments.ensureClosable(id);
-        return close(id, actual, customer);
+        return close(id, actual, customer, "customer:" + customer, () -> {});
     }
 
-    private OrderModels.Cancelled close(long id, String reason, Long customer) {
+    /** Administrative close without impersonating a customer; callback joins only a real change. */
+    public OrderModels.Cancelled managementClose(long id, String reason, String actorRef, Runnable afterChange) {
+        if (reason == null || reason.isBlank() || reason.trim().length() > 240)
+            throw BusinessException.field("reason", "关闭原因必须为1至240个字符");
+        Objects.requireNonNull(afterChange, "A transaction participant is required");
+        var current = mapper.order(id);
+        if (current == null) throw BusinessException.of(BusinessFailure.NOT_FOUND);
+        if (!"closed".equals(current.lifecycleStatus())) payments.ensureClosable(id);
+        return close(id, reason.trim(), null, actorRef, afterChange);
+    }
+
+    private OrderModels.Cancelled close(long id, String reason, Long customer, String actorRef, Runnable afterChange) {
         return writes.execute(
                 status -> {
                     var initial = mapper.order(id);
@@ -619,10 +630,11 @@ public class OrderService {
                                                                             < p
                                                                                     .receivedAmountCents())))
                         throw BusinessException.of(BusinessFailure.PAYMENT_UNCONFIRMED);
-                    inventory.release(id);
-                    var timestamp = now();
+                    inventory.release(id, actorRef);
+                    var timestamp = now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
                     mapper.close(id, reason, timestamp);
                     if (row.groupId() != null) groups.end(row.groupId(), "cancelled", timestamp);
+                    afterChange.run();
                     return new OrderModels.Cancelled(
                             Long.toString(id), "closed", utc(timestamp), reason);
                 });
@@ -632,7 +644,7 @@ public class OrderService {
         for (long id : mapper.expired(now())) {
             try {
                 payments.ensureClosable(id);
-                close(id, "支付超时", null);
+                close(id, "支付超时", null, "system:order", () -> {});
             } catch (BusinessException e) {
                 if (e.reason() != BusinessFailure.PAYMENT_UNCONFIRMED
                         && e.reason() != BusinessFailure.INVALID_ORDER_STATE) throw e;

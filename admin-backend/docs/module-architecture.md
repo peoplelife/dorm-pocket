@@ -31,7 +31,7 @@
 
 ## 2. 当前目录与迁移状态
 
-原根 controller/service/dto/entity/mapper/security 与 modules/dorm 生产代码已迁入以下结构。下图只列实际存在的职责目录，不表示每个领域都具有全部层。App已直接接入新后端/v1/app，旧backend保留但不再供App调用；本轮未连接业务数据库、启用迁移或接入真实供应商。本次重构已通过 JDK21 全量测试与 JAR 打包，隔离 MySQL/Redis 回归及验证范围见[验收记录](#6-编码与测试)。
+原根 controller/service/dto/entity/mapper/security 与 modules/dorm 生产代码已迁入以下结构。下图只列实际存在的职责目录，不表示每个领域都具有全部层。App已直接接入新后端/v1/app，旧 `backend/` 工程已删除；本轮未连接业务数据库、启用迁移或接入真实供应商。本次重构已通过 JDK21 全量测试与 JAR 打包，隔离 MySQL/Redis 回归及验证范围见[验收记录](#6-编码与测试)。
 
 ```text
 admin-backend/
@@ -87,12 +87,13 @@ admin-backend/
     │       ├── application.yml
     │       ├── application-dev.yml
     │       ├── application-test.yml
-    │       ├── application-prod.yml
-    │       └── db/dorm-migration/          # 现有 V1 脚本，默认不启用
+    │       └── application-prod.yml
     └── test/                              # modules/business 镜像及架构、配置、协议测试
 ```
 
 当前 Mapper 使用注解 SQL，没有为迁移创建 Mapper XML 目录；后续确需 XML 时按模块/领域归属组织并同步 namespace。后台/AI 沿用 common/exception 的兼容处理，未创建无实现的 admin/error、ai/error。
+
+数据库结构与基础数据统一维护在工程根 `sql/schema.sql` 和 `sql/seed.sql`，分别负责建库及24张完整表、全部种子；执行条件见[SQL说明](../sql/README.md)。应用资源中不保留生产迁移目录，启动不建表或改表。
 
 **模块内统一采用 `模块 / 层 / 功能`：** 如 `modules/app/controller/order`、`modules/app/service/order`、`modules/app/dto/order`。不再混用 `modules/app/order/controller`。共享业务统一采用 `business / 领域 / 层`，如 `business/order/service`；这是共享领域和入口模块的职责区别。
 
@@ -176,7 +177,7 @@ PaymentService 编排上述领域入口及库存实扣；RefundService 继续通
 - 数据库原子更新与库存流水在同一事务；渠道网络调用移出长事务，后续根据可靠查询/通知推进状态。仅订单保留既定 submission_key，不借重构重新增加请求摘要或通用幂等键。
 - GroupLifecycleService、OrderLifecycleService、SystemRefundService 及 DeliveryService 的 prepare/statusForRefund/stopForRefund 操作使用 `Propagation.MANDATORY`，加入调用方已开启的同一事务。调用方先按原顺序持有相关团、订单、支付/退款锁，再调用对应生命周期操作；原 SQL、条件更新和锁顺序保持，不另起事务或重排锁。
 - InventoryMapper 对 `orders.inventory_status` 的更新与规格余额、stock_movements 同属库存事务；这是按字段职责保留的跨表更新，与 catalog/inventory 共同使用 product_variants 的边界一致，不按表名机械搬到其他领域。
-- Flyway 脚本路径与版本延续，已应用脚本不因包移动重写。当前 `db/dorm-migration` 默认不自动启用；禁止代码迁移时顺带执行现有业务库迁移。
+- 当前数据库只维护 `sql/schema.sql` 和 `sql/seed.sql`，不使用Flyway依赖、配置、生产迁移目录或SQL组合生成器。结构变更同步完整建表源，种子重跑保留已有密码、授权、商品资料、库存与流水；已有库须单独核对差异，不由启动过程自动升级，不在代码调整时顺带操作业务库。
 
 ### 5.3 异常与接口契约
 

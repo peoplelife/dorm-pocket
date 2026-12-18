@@ -45,6 +45,7 @@ const loadLogin = ({ menus = [{ path: '/home' }], failAt } = {}) => {
 		'@/stores/modules/user': { useUserStore: () => account },
 		'@/stores/modules/auth': { useAuthStore: () => auth },
 		'@/routers/modules/dynamicRouters': {
+			clearDynamicRouters() {},
 			async initDynamicRouters() {
 				assert.equal(account.userInfo.id, 42);
 				if (failAt === 'menus') throw failure;

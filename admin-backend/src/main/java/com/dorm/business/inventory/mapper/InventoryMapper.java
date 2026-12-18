@@ -40,7 +40,7 @@ public interface InventoryMapper {
     int status(long id, String status, LocalDateTime now);
 
     @Insert(
-            "INSERT INTO stock_movements(variant_id,order_id,kind,on_hand_delta,reserved_delta,on_hand_after,reserved_after,reason,actor_ref,created_at) VALUES(#{variant},#{order},#{kind},#{onHandDelta},#{reservedDelta},#{onHandAfter},#{reservedAfter},#{reason},'system:order',#{now})")
+            "INSERT INTO stock_movements(variant_id,order_id,kind,on_hand_delta,reserved_delta,on_hand_after,reserved_after,reason,actor_ref,created_at) VALUES(#{variant},#{order},#{kind},#{onHandDelta},#{reservedDelta},#{onHandAfter},#{reservedAfter},#{reason},#{actorRef},#{now})")
     void movement(
             long variant,
             long order,
@@ -50,5 +50,6 @@ public interface InventoryMapper {
             int onHandAfter,
             int reservedAfter,
             String reason,
+            String actorRef,
             LocalDateTime now);
 }

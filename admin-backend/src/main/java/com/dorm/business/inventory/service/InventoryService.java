@@ -21,7 +21,7 @@ public class InventoryService {
 
     /** Caller locks group/order first; balances and ledger participate in that same transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void reserve(long orderId) {
+    public void reserve(long orderId, String actorRef) {
         var now = LocalDateTime.now(ZoneOffset.UTC);
         for (var row : mapper.quantities(orderId)) {
             var before = mapper.lock(row.variantId());
@@ -36,21 +36,22 @@ public class InventoryService {
                     before.onHandQuantity(),
                     before.reservedQuantity() + row.quantity(),
                     "订单占用",
+                    actorRef,
                     now);
         }
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void commit(long orderId) {
-        finish(orderId, true);
+        finish(orderId, true, "system:order");
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void release(long orderId) {
-        finish(orderId, false);
+    public void release(long orderId, String actorRef) {
+        finish(orderId, false, actorRef);
     }
 
-    private void finish(long orderId, boolean paid) {
+    private void finish(long orderId, boolean paid, String actorRef) {
         if (!"reserved".equals(mapper.lockOrder(orderId))) return;
         var now = LocalDateTime.now(ZoneOffset.UTC);
         for (var row : mapper.quantities(orderId)) {
@@ -71,6 +72,7 @@ public class InventoryService {
                     before.onHandQuantity() - (paid ? row.quantity() : 0),
                     before.reservedQuantity() - row.quantity(),
                     paid ? "付款实扣" : "订单关闭释放",
+                    actorRef,
                     now);
         }
         mapper.status(orderId, paid ? "committed" : "released", now);

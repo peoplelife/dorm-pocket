@@ -1,7 +1,7 @@
 import { getV1Me } from '@/api';
 import { HOME_URL } from '@/config';
 import router from '@/routers';
-import { initDynamicRouters } from '@/routers/modules/dynamicRouters';
+import { clearDynamicRouters, initDynamicRouters } from '@/routers/modules/dynamicRouters';
 import { useAuthStore } from '@/stores/modules/auth';
 import { useUserStore } from '@/stores/modules/user';
 import { getTimeState } from '@/utils/time';
@@ -30,11 +30,12 @@ export const finishLogin = async (token: string, targetRouter: Router = router) 
 		await targetRouter.replace(getLoginDestination(authStore.showMenuListGet));
 		ElNotification({
 			title: getTimeState(),
-			message: '欢迎登录后台模板系统',
+			message: '欢迎登录寝口袋经营后台',
 			type: 'success',
 			duration: 3000
 		});
 	} catch (error) {
+		clearDynamicRouters();
 		userStore.setToken('');
 		userStore.setUserInfo({});
 		authStore.$reset();

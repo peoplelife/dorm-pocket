@@ -6,12 +6,14 @@ import com.dorm.common.exception.BusinessError;
 import com.dorm.common.exception.SystemError;
 import com.dorm.modules.admin.config.UploadProperties;
 import com.dorm.modules.admin.dto.file.UploadedFile;
+import com.dorm.business.catalog.mapper.CatalogAssetReferenceMapper;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -35,14 +37,17 @@ public class AdminFileService {
                     "application/vnd.ms-excel",
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     private final Path publicRoot;
+    private final CatalogAssetReferenceMapper references;
 
     @Autowired
-    public AdminFileService(UploadProperties properties) {
-        this(Path.of(properties.getDirectory()));
+    public AdminFileService(UploadProperties properties, CatalogAssetReferenceMapper references) {
+        this.publicRoot = Path.of(properties.getDirectory()).toAbsolutePath().normalize();
+        this.references = references;
     }
 
     public AdminFileService(Path publicRoot) {
         this.publicRoot = publicRoot.toAbsolutePath().normalize();
+        this.references = null;
     }
 
     public List<UploadedFile> upload(List<MultipartFile> files, String requestedPath) {
@@ -113,10 +118,32 @@ public class AdminFileService {
                     || !Files.isRegularFile(realTarget)) {
                 throw validation("文件路径不合法");
             }
+            String canonicalUrl = "/public/" + realRoot.relativize(realTarget).toString().replace('\\', '/');
+            if (isReferenced(canonicalUrl, realRoot, realTarget))
+                throw validation("图片仍被分类、商品或成交快照引用，不能删除");
             Files.delete(realTarget);
         } catch (IOException exception) {
             throw new AppException(SystemError.FILE_DELETE_FAILED, null, exception);
         }
+    }
+
+    private boolean isReferenced(String canonicalUrl, Path realRoot, Path realTarget) {
+        if (references == null) return false; // Standalone filesystem unit tests do not use a database.
+        if (references.referenced(canonicalUrl)) return true;
+        // Preserve older encoded/absolute URL forms. Deletion is infrequent and must retain historical images.
+        for (String reference : references.referencedUrls()) {
+            try {
+                String urlPath = URI.create(reference).getPath();
+                if (urlPath == null || !urlPath.startsWith("/public/")) continue;
+                Path candidate = realRoot.resolve(urlPath.substring("/public/".length())).normalize();
+                if (candidate.startsWith(realRoot)
+                        && (candidate.equals(realTarget) || Files.exists(candidate) && candidate.toRealPath().equals(realTarget)))
+                    return true;
+            } catch (IllegalArgumentException | IOException ignored) {
+                // Malformed legacy URLs cannot name this local file; do not follow external URLs.
+            }
+        }
+        return false;
     }
 
     private Path resolveInsideRoot(String relativePath) {

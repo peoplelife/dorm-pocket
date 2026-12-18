@@ -1,4 +1,4 @@
-import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, type FormInstance, type FormRules } from 'element-plus';
+import { ElMessage, ElButton, ElForm, ElFormItem, ElInput, type FormInstance, type FormRules } from 'element-plus';
 import { Lock, User } from '@element-plus/icons-vue';
 
 import { useRouter } from 'vue-router';
@@ -13,7 +13,6 @@ export default defineComponent({
 		const passwordInputRef = ref<HTMLInputElement>();
 		const githubEnabled = ref(false);
 		const busy = ref<'password' | 'github' | ''>('');
-		const errorMessage = ref('');
 		onMounted(async () => {
 			try {
 				githubEnabled.value = (await getV1AuthGithubConfig()).enabled === true;
@@ -54,12 +53,11 @@ export default defineComponent({
 		const handleSumbit = async () => {
 			if (!loginRef.value || busy.value) return;
 			busy.value = 'password';
-			errorMessage.value = '';
 			try {
 				const { token } = await postV1AuthLogin(formData.value);
 				await finishLogin(token, router);
 			} catch (error) {
-				errorMessage.value = error?.message || '登录失败，请重试';
+				if (error instanceof Error && !('config' in error)) ElMessage.error(error.message);
 			} finally {
 				busy.value = '';
 			}
@@ -67,11 +65,10 @@ export default defineComponent({
 		const loginWithGitHub = async () => {
 			if (busy.value || !githubEnabled.value) return;
 			busy.value = 'github';
-			errorMessage.value = '';
 			try {
 				startGitHubOAuth(await postV1AuthGithubAuthorize(), { mode: 'login' });
 			} catch (error) {
-				errorMessage.value = error?.message || 'GitHub 授权失败，请重试';
+				if (error instanceof Error && !('config' in error)) ElMessage.error(error.message);
 				busy.value = '';
 			}
 		};
@@ -87,7 +84,6 @@ export default defineComponent({
 		};
 		return () => (
 			<ElForm ref={loginRef} class="w-300" model={formData.value} rules={rules.value} aria-busy={Boolean(busy.value)}>
-				{errorMessage.value && <ElAlert type="error" title={errorMessage.value} closable={false} />}
 				<ElFormItem prop="username">
 					<ElInput
 						v-model={formData.value.username}

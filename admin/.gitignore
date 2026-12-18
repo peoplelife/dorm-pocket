@@ -13,6 +13,9 @@ src/pages.json
 # Local configuration and generated output (template root rules).
 .env
 .env.*
+# Public API settings are shared; local overrides stay ignored.
+!.env
+!.env.development
 !.env.example
 !.env.*.example
 *.log

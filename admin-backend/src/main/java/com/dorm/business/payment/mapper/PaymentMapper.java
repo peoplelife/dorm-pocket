@@ -27,6 +27,7 @@ public interface PaymentMapper {
     PaymentOrderRow order(long id);
 
     @Select("SELECT " + ORDER_COLUMNS + " FROM orders WHERE id=#{id} FOR UPDATE")
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
     PaymentOrderRow lockOrder(long id);
 
     @Select("SELECT id FROM shopping_groups WHERE id=#{id} FOR UPDATE")
@@ -55,8 +56,8 @@ public interface PaymentMapper {
     List<Long> reconcilable();
 
     @Insert(
-            "INSERT INTO payments(order_id,payer_customer_id,merchant_payment_no,scene,status,requested_amount_cents,provider,expires_at,created_at,updated_at) "
-                    + "VALUES(#{orderId},#{payerCustomerId},#{merchantPaymentNo},#{scene},'created',#{amountCents},#{provider},#{expiresAt},#{now},#{now})")
+            "INSERT INTO payments(order_id,payer_customer_id,merchant_payment_no,scene,status,requested_amount_cents,provider,funding_source,expires_at,created_at,updated_at) "
+                    + "VALUES(#{orderId},#{payerCustomerId},#{merchantPaymentNo},#{scene},'created',#{amountCents},#{provider},#{fundingSource},#{expiresAt},#{now},#{now})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(NewPaymentEntity row);
 

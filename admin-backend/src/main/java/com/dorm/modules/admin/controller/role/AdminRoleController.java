@@ -9,6 +9,7 @@ import com.dorm.modules.admin.dto.role.RoleResponse;
 import com.dorm.modules.admin.dto.role.RoleUpdateRequest;
 import com.dorm.modules.admin.dto.validation.SchemaInput;
 import com.dorm.modules.admin.service.role.AdminRoleService;
+import com.dorm.modules.admin.service.management.AdminSystemMutationService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -38,9 +39,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "角色管理", description = "角色信息与角色菜单权限分配")
 public class AdminRoleController {
     private final AdminRoleService roleService;
+    private final AdminSystemMutationService mutations;
 
-    public AdminRoleController(AdminRoleService roleService) {
+    public AdminRoleController(AdminRoleService roleService, AdminSystemMutationService mutations) {
         this.roleService = roleService;
+        this.mutations = mutations;
     }
 
     @GetMapping
@@ -97,7 +100,7 @@ public class AdminRoleController {
             @Valid @RequestBody RoleCreateRequest request,
             @Parameter(hidden = true) @RequestAttribute(TraceIdFilter.ATTRIBUTE_NAME)
                     String traceId) {
-        return Result.ok(roleService.create(request), "角色创建成功", traceId);
+        return Result.ok(mutations.createRole(request), "角色创建成功", traceId);
     }
 
     @GetMapping("/{id}")
@@ -137,7 +140,7 @@ public class AdminRoleController {
             @Parameter(hidden = true) @RequestAttribute(TraceIdFilter.ATTRIBUTE_NAME)
                     String traceId) {
         return Result.ok(
-                roleService.update(SchemaInput.positiveId(id), request), "角色信息更新成功", traceId);
+                mutations.updateRole(SchemaInput.positiveId(id), request), "角色信息更新成功", traceId);
     }
 
     @DeleteMapping("/{id}")
@@ -155,6 +158,6 @@ public class AdminRoleController {
                             schema = @Schema(type = "integer", format = "int64", minimum = "1"))
                     @PathVariable
                     String id) {
-        roleService.delete(SchemaInput.positiveId(id));
+        mutations.deleteRole(SchemaInput.positiveId(id));
     }
 }

@@ -1,9 +1,37 @@
 import NProgress from '@/config/nprogress';
 import { staticRouter } from './modules/staticRouters';
 import { useAuthStore } from '@/stores/modules/auth';
-import { initDynamicRouters } from './modules/dynamicRouters';
+import { clearDynamicRouters, initDynamicRouters } from './modules/dynamicRouters';
 import { LOGIN_URL } from '@/config';
 import { useUserStore } from '@/stores/modules/user';
+import type { LocationQuery, LocationQueryRaw } from 'vue-router';
+
+const legacyPages: Record<string, string> = {
+	'/catalog/products/edit': '/catalog/products',
+	'/orders/detail': '/orders',
+	'/refunds/detail': '/refunds',
+	'/customers/detail': '/customers',
+	'/groups/detail': '/groups'
+};
+
+/** Preserve existing bookmarks while all record interactions live in list drawers. */
+export function getDrawerLocation(path: string, query: LocationQuery = {}) {
+	const listPath = legacyPages[path];
+	if (!listPath) return;
+	const restored: LocationQueryRaw = {};
+	const back = query.back;
+	if (typeof back === 'string' && (back === listPath || back.startsWith(`${listPath}?`))) {
+		const params = new URLSearchParams(back.slice(listPath.length + 1));
+		for (const key of new Set(params.keys())) {
+			const values = params.getAll(key);
+			restored[key] = values.length > 1 ? values : values[0];
+		}
+	}
+	Object.assign(restored, query);
+	delete restored.back;
+	if (path === '/catalog/products/edit' && !query.id) restored.create = '1';
+	return { path: listPath, query: restored };
+}
 
 const router = createRouter({
 	history: createWebHashHistory(),
@@ -16,6 +44,7 @@ router.beforeEach(async (to, from, next) => {
 	const userStore = useUserStore();
 	NProgress.start();
 	if (to.path === '/oauth/github') return next();
+	if (!userStore.token) clearDynamicRouters();
 	//判断访问路由是否为/login,有token就在当前页，没有则重置路由到登录页
 	if (to.path.toLocaleLowerCase() === '/login') {
 		if (userStore.token) return next(from.fullPath);
@@ -29,6 +58,8 @@ router.beforeEach(async (to, from, next) => {
 		await initDynamicRouters();
 		return next({ ...to, replace: true });
 	}
+	const drawerLocation = getDrawerLocation(to.path, to.query);
+	if (drawerLocation) return next({ ...drawerLocation, replace: true });
 	//正常访问页面
 	next();
 });

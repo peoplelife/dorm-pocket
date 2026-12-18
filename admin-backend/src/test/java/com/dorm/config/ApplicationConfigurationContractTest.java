@@ -46,7 +46,6 @@ class ApplicationConfigurationContractTest {
                     "app.jwt.secret", "app.ai-rag.base-url", "app.ai-rag.service-token")) {
                 assertThat(environment.getRequiredProperty(key)).doesNotContain("${");
             }
-            assertThat(environment.getProperty("spring.flyway.enabled", Boolean.class)).isFalse();
             assertThat(environment.getProperty("dorm.jobs.enabled", Boolean.class)).isTrue();
             assertThat(environment.getProperty("dorm.payment.reconciliation-enabled", Boolean.class))
                     .isFalse();

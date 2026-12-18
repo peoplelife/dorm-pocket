@@ -11,15 +11,28 @@ import {
 	ElDatePicker,
 	ElInputNumber,
 	ElCollapseTransition,
-	ElDrawer,
 	ElUpload
 } from 'element-plus';
 import type { ButtonProps } from 'element-plus';
-import { ArrowUpBold, Tools } from '@element-plus/icons-vue';
+import { ArrowUpBold } from '@element-plus/icons-vue';
 
 import { Card } from '@/components/base/Card';
 import { Form } from '@/components/base/Form';
-import { defineComponent, toRefs, type PropType, ref, computed, onMounted, type ExtractPropTypes, nextTick } from 'vue';
+import { TableEditor, tableEditorEmits, tableEditorProps, useTableEditor } from './TableEditor';
+export { TableEditor } from './TableEditor';
+export type { TableEditorInstance } from './TableEditor';
+import {
+	defineComponent,
+	toRefs,
+	type PropType,
+	ref,
+	computed,
+	onMounted,
+	onBeforeUnmount,
+	type ExtractPropTypes,
+	type VNodeChild,
+	watch
+} from 'vue';
 import http from '@/utils/axios';
 import { isObject, isString } from '@/utils/is';
 import { download, getFileNameFromDisposition } from '@/utils/file';
@@ -43,10 +56,12 @@ type TFieldAttrsMap = {
 	treeSelect: Record<string, any>;
 	radio: Record<string, any>;
 	inputNumber: Record<string, any>;
+	switch: Record<string, any>;
+	checkbox: Record<string, any>;
 };
 // 从 TFieldAttrsMap 派生，确保类型一致性
 type TSearchFieldType = keyof TFieldAttrsMap;
-type TSearchFieldAttrs<Type extends TSearchFieldType> = TFieldAttrsMap[Type];
+type TSearchFieldAttrs<Type extends TSearchFieldType> = TFieldAttrsMap[Type] & Record<string, any>;
 export type TSearchFormAttrs = Partial<ElFormProps>;
 export type TSearchFormItemAttrs = Partial<ElFormItemProps>;
 export interface TSearchField<T = Record<string, any>, Type extends TSearchFieldType = TSearchFieldType> {
@@ -54,11 +69,19 @@ export interface TSearchField<T = Record<string, any>, Type extends TSearchField
 	type: Type;
 	attrs?: TSearchFieldAttrs<Type>;
 	defaultValue?: any;
+	transform?: (value: any, model: T) => Record<string, any>;
+	render?: (model: T) => VNodeChild;
+	detailRender?: (model: T) => VNodeChild;
 }
 export interface TSearchFormItem<T = Record<string, any>> {
 	col?: {
 		span?: number;
 		offset?: number;
+		xs?: number;
+		sm?: number;
+		md?: number;
+		lg?: number;
+		xl?: number;
 	};
 	attrs?: TSearchFormItemAttrs;
 	fields: TSearchField<T>[];
@@ -72,6 +95,17 @@ export interface TSearchSchema<T = Record<string, any>> {
 export type TSearchActions = 'reset' | 'search';
 export type TTableActions = 'add' | 'export' | 'tools';
 export type TDrawerActions = 'close' | 'submit';
+export interface TEditorOpenContext<T = any> {
+	mode: 'add' | 'edit' | 'detail';
+	row?: T;
+}
+export interface BaseTableInstance {
+	openAdd(): Promise<void>;
+	openEdit(row: any): Promise<void>;
+	openView(row: any): Promise<void>;
+	close(): void;
+	refresh(): Promise<boolean>;
+}
 export type TActionOption = {
 	text: string;
 	handle?: (expose: any) => void;
@@ -82,8 +116,10 @@ export type TActionOption = {
 type ElTableProps = ExtractPropTypes<(typeof ElTable)['props']>;
 export type vitalTableAttrs = Partial<ElTableProps>;
 export interface vitalTableFetch<T = any> {
+	enabled?: boolean;
 	url?: string;
 	api?: (params: T) => Promise<any>;
+	beforeFetch?: (params: T) => T | false | void | Promise<T | false | void>;
 	params?: T;
 	body?: T;
 	method?: 'get' | 'post';
@@ -126,6 +162,12 @@ export type TExportConfig = {
 
 export const BaseTable = defineComponent({
 	props: {
+		...tableEditorProps,
+		embedded: Boolean,
+		showCard: { type: Boolean, default: true },
+		showSearch: { type: Boolean, default: true },
+		showPagination: { type: Boolean, default: true },
+		searchText: { type: String, default: '搜索' },
 		data: {
 			type: Array,
 			default: () => []
@@ -133,10 +175,6 @@ export const BaseTable = defineComponent({
 		tableConfig: {
 			type: Function as PropType<TBaseTableConfigFactory>,
 			default: () => () => ({})
-		},
-		editViewSchema: {
-			type: Object as PropType<TSearchSchema>,
-			default: () => ({})
 		},
 		searchSchema: {
 			type: Object as PropType<TSearchSchema>,
@@ -162,21 +200,6 @@ export const BaseTable = defineComponent({
 			type: Boolean,
 			default: true
 		},
-		//抽屉宽度
-		drawerWidth: {
-			type: [Number, String],
-			default: '45%'
-		},
-		//编辑弹窗按钮组
-		editActions: {
-			type: Array as PropType<(TActionOption | TDrawerActions)[]>,
-			default: () => ['close', 'submit']
-		},
-		//添加弹窗按钮组
-		addActions: {
-			type: Array as PropType<(TActionOption | TDrawerActions)[]>,
-			default: () => ['close', 'submit']
-		},
 		//列表
 		rowKey: {
 			type: String,
@@ -187,29 +210,18 @@ export const BaseTable = defineComponent({
 			type: Array as PropType<(TTableActions | TActionOption)[]>,
 			default: () => ['add']
 		},
+		// Optional capabilities keep existing consumers compatible; guarded pages pass live grants.
+		canExport: { type: Boolean, default: true },
 		//导出配置
 		exportConfig: {
 			type: Object as PropType<TExportConfig>,
 			default: () => ({})
 		}
 	},
-	emits: ['add', 'edit', 'delete'],
-	setup(props, { emit, expose }) {
-		const {
-			searchSchema,
-			tableConfig,
-			searchTitle,
-			tableTitle,
-			searchActions,
-			collapse,
-			drawerWidth,
-			addActions,
-			editActions,
-			editViewSchema,
-			rowKey,
-			tableActions,
-			exportConfig
-		} = toRefs(props);
+	emits: [...tableEditorEmits, 'delete'],
+	setup(props, { emit, expose, slots }) {
+		const { searchSchema, tableConfig, searchTitle, tableTitle, searchActions, collapse, rowKey, tableActions, exportConfig } =
+			toRefs(props);
 		//创建搜索表单数据
 		const createFormModel = () => {
 			const model = {};
@@ -220,26 +232,22 @@ export const BaseTable = defineComponent({
 			});
 			return ref(model);
 		};
-		//创建编辑表单数据
-		const createEditFormModel = () => {
-			const model = {};
-			(editViewSchema.value.formItems ?? []).forEach((item) => {
-				item.fields.forEach((field) => {
-					model[field.prop] = field.defaultValue ?? '';
-				});
-			});
-			return ref(model);
-		};
 		const formModel = createFormModel();
-		const editFormModel = createEditFormModel();
 		const remoteData = ref<any[]>([]);
 		const total = ref(0);
 		const params = ref<Record<string, any>>({});
 
-		const getSearchParams = () =>
-			Object.fromEntries(
-				Object.entries(formModel.value).filter(([, value]) => value !== '' && value !== null && value !== undefined)
-			);
+		const getSearchParams = () => {
+			const result: Record<string, any> = {};
+			for (const item of searchSchema.value.formItems ?? []) {
+				for (const field of item.fields) {
+					const value = formModel.value[field.prop];
+					if (value === '' || value === null || value === undefined) continue;
+					Object.assign(result, field.transform ? field.transform(value, formModel.value) : { [field.prop]: value });
+				}
+			}
+			return result;
+		};
 		const buildRequestParams = () => {
 			const pageConfig = pagination.value?.paginationParams;
 			const nextParams = getSearchParams();
@@ -254,24 +262,11 @@ export const BaseTable = defineComponent({
 
 		const searchRef = ref();
 
-		const editViewRef = ref();
-
 		const tableLoading = ref(false);
-
-		const submitLoading = ref(false);
-
 		const exportLoading = ref(false);
-
-		const mode = ref('edit');
-		const row = ref({});
-		const drawerVisible = ref(false);
-		const title = ref('编辑');
-		const drawerWidthComputed = computed(() => {
-			if (isString(drawerWidth.value) && drawerWidth.value.includes('%')) return drawerWidth.value;
-			return Number(drawerWidth.value);
-		});
-		const isView = computed(() => mode.value === 'detail');
-		const isEdit = computed(() => mode.value === 'edit');
+		const editor = useTableEditor(props, emit);
+		const { exposes, opening } = editor;
+		const { openAdd } = exposes;
 
 		const collapseVisible = ref(true);
 		// 计算图标样式：collapse 为 true 则旋转 180 度，否则 0 度
@@ -280,99 +275,39 @@ export const BaseTable = defineComponent({
 			transition: 'transform .3s ease'
 		}));
 
-		const setSubmitLoading = (loading: boolean) => {
-			submitLoading.value = loading;
-		};
-
-		const setDrawerConfig = (config) => {
-			mode.value = config.mode;
-			title.value = config.title;
-			drawerVisible.value = config.drawerVisible;
-			if (config.row) {
-				row.value = config.row;
-			}
-		};
-
-		const openEdit = (row) => {
-			setDrawerConfig({
-				title: '编辑',
-				drawerVisible: true,
-				mode: 'edit',
-				row
-			});
-			nextTick(() => {
-				editViewRef.value.setModel(row);
-			});
-		};
 		const exports = () => {
-			if (!exportConfig.value.api) return;
+			if (!props.canExport || exportLoading.value || !exportConfig.value.api) return;
 			const { api, fileName = '', loading = false } = exportConfig.value;
 			const params = getSearchParams();
 			exportLoading.value = true;
 			api({ ...params }, { responseType: 'blob', loading })
 				.then((response) => {
+					if (!props.canExport) return;
 					const filename = getFileNameFromDisposition(response.headers['content-disposition']) || fileName;
 					download({ data: response.data, filename });
 				})
+				.catch(() => {})
 				.finally(() => {
 					exportLoading.value = false;
 				});
 		};
-		const openAdd = () => {
-			setDrawerConfig({
-				title: '新增',
-				drawerVisible: true,
-				mode: 'add',
-				row: undefined
-			});
-			nextTick(() => {
-				editViewRef.value.setModel(createEditFormModel().value);
-			});
-		};
-		const openView = (row) => {
-			setDrawerConfig({
-				title: '详情',
-				drawerVisible: true,
-				mode: 'detail',
-				row
-			});
-			nextTick(() => {
-				editViewRef.value.setModel(row);
-			});
-		};
 		const onSerach = () => {
 			params.value = buildRequestParams();
-			fetchTableList();
+			return fetchTableList();
 		};
 		const onReset = () => {
 			searchRef.value.reset();
+			formModel.value = Object.fromEntries(Object.keys(formModel.value).map((key) => [key, '']));
 			params.value = buildRequestParams();
-			fetchTableList();
-		};
-		const onClose = () => {
-			row.value = undefined;
-			drawerVisible.value = false;
-		};
-		const onSubmit = () => {
-			const model = editViewRef.value.getModel() ?? {};
-			if (model[rowKey.value]) {
-				emit('edit', exposes, setSubmitLoading);
-			} else {
-				emit('add', exposes, setSubmitLoading);
-			}
+			return fetchTableList();
 		};
 		//暴露属性方法给外部使用
-		const exposes = {
+		Object.assign(exposes, {
 			searchRef,
-			editViewRef,
-			drawerVisible,
-			openEdit,
 			onSerach,
 			onReset,
-			onClose,
-			onSubmit,
-			openView
-		};
+			refresh: () => fetchTableList()
+		});
 
 		const normalizedTableConfig = computed<TBaseTableConfig>(() => {
 			const configFactory = tableConfig.value as TBaseTableConfigFactory;
@@ -384,22 +319,49 @@ export const BaseTable = defineComponent({
 		const tableAttrs = computed(() => normalizedTableConfig.value.attrs ?? {});
 		const fetch = computed(() => normalizedTableConfig.value.fetch);
 		const pagination = computed(() => normalizedTableConfig.value.pagination);
-		const tableData = computed(() => (fetch.value?.api || fetch.value?.url ? remoteData.value : props.data));
+		const tableData = computed(() =>
+			fetch.value?.api || fetch.value?.url ? (fetch.value.enabled === false ? [] : remoteData.value) : props.data
+		);
 
+		let requestVersion = 0;
 		const fetchTableList = async () => {
+			const request = ++requestVersion;
+			const config = fetch.value;
+			if (config?.enabled === false) {
+				remoteData.value = [];
+				total.value = 0;
+				tableLoading.value = false;
+				return false;
+			}
+			if (!config?.api && !config?.url) return false;
+			tableLoading.value = true;
 			try {
-				if (!fetch.value?.api && !fetch.value?.url) return;
-				tableLoading.value = true;
-				const res = fetch.value.api
-					? await fetch.value.api(params.value)
-					: await http[fetch.value.method ?? 'post'](fetch.value.url as string, params.value);
+				const query = { ...params.value };
+				const prepared = await config.beforeFetch?.(query);
+				if (prepared === false) return false;
+				const requestParams = prepared ?? query;
+				const res = config.api
+					? await config.api(requestParams)
+					: await http[config.method ?? 'post'](config.url as string, requestParams);
+				if (request !== requestVersion) return false;
 				total.value = res.pagination?.total ?? res.total ?? 0;
-				remoteData.value = fetch.value.converter?.(res) ?? res.list ?? [];
-				tableLoading.value = false;
-			} catch (error) {
-				tableLoading.value = false;
+				remoteData.value = config.converter?.(res) ?? res.list ?? [];
+				return true;
+			} catch {
+				if (request === requestVersion) {
+					remoteData.value = [];
+					total.value = 0;
+				}
+				return false;
+			} finally {
+				if (request === requestVersion) tableLoading.value = false;
 			}
 		};
+		watch(
+			() => fetch.value?.enabled,
+			() => fetchTableList()
+		);
+		onBeforeUnmount(() => requestVersion++);
 
 		const onCurrentPageChange = (page: number) => {
 			const pageConfig = pagination.value?.paginationParams;
@@ -425,8 +387,8 @@ export const BaseTable = defineComponent({
 					currentPage={Number(params.value[paginationParams.pageKey])}
 					pageSize={Number(params.value[paginationParams.sizeKey])}
 					total={total.value}
-					onCurrent-change={onCurrentPageChange}
-					onSize-change={onPageSizeChange}
+					onUpdate:current-page={onCurrentPageChange}
+					onUpdate:page-size={onPageSizeChange}
 				/>
 			);
 		};
@@ -447,7 +409,7 @@ export const BaseTable = defineComponent({
 							case 'search':
 								return (
 									<ElButton key={index} type="primary" icon="Search" onClick={onSerach}>
-										搜索
+										{props.searchText}
 									</ElButton>
 								);
 							default:
@@ -471,12 +433,14 @@ export const BaseTable = defineComponent({
 						const text = isObject(item) ? (item as TActionOption).text : null;
 						switch (action) {
 							case 'add':
+								if (!props.canAdd) return null;
 								return (
 									<ElButton type="primary" onClick={openAdd}>
 										新增
 									</ElButton>
 								);
 							case 'export':
+								if (!props.canExport) return null;
 								return (
 									<ElButton type="primary" onClick={exports} loading={exportLoading.value}>
 										导出
@@ -509,103 +473,131 @@ export const BaseTable = defineComponent({
 			});
 		};
 
-		onMounted(() => {
-			const pageConfig = pagination.value?.paginationParams;
-			if (pageConfig) {
-				params.value[pageConfig.pageKey] = pageConfig.requestBeginPage;
-				params.value[pageConfig.sizeKey] = Number(pagination.value?.pageSize) || 20;
-			}
-			fetchTableList();
-		});
+		params.value = getSearchParams();
+		const pageConfig = pagination.value?.paginationParams;
+		if (pageConfig) {
+			params.value[pageConfig.pageKey] = pagination.value?.currentPage ?? pageConfig.requestBeginPage;
+			params.value[pageConfig.sizeKey] = Number(pagination.value?.pageSize) || 20;
+		}
+		onMounted(() => fetchTableList());
 
 		expose(exposes);
-		return () => (
-			<div>
-				<Card
-					title={searchTitle.value}
-					class="mb-10"
-					v-slots={{
-						headerRight: () => (
-							<div class="flex items-center">
-								{renderSearchFormBtns()}
-								{collapse.value && (
-									<div>
-										<ElButton type="primary" text onClick={() => (collapseVisible.value = !collapseVisible.value)}>
-											<span class="pr-2">{collapseVisible.value ? '收起' : '展开'}</span>
-											<ElIcon>
-												<ArrowUpBold style={arrowStyle.value} />
-											</ElIcon>
-										</ElButton>
-									</div>
-								)}
+		const renderTable = () => (
+			<ElTable
+				data={tableData.value}
+				{...tableAttrs.value}
+				rowKey={rowKey.value}
+				ref={tableRef}
+				v-loading={tableLoading.value || opening.value}
+			>
+				{slots.default?.() || renderColumn(columns.value)}
+			</ElTable>
+		);
+		const TableContainer = defineComponent({
+			setup:
+				(_props, { slots: content }) =>
+				() =>
+					props.showCard ? (
+						<Card
+							title={tableTitle.value}
+							v-slots={{
+								headerRight: () => (
+									<>
+										{slots.actions?.()}
+										{renderTableAction()}
+									</>
+								)
+							}}
+						>
+							{content.default?.()}
+						</Card>
+					) : (
+						<section>
+							<div class="flex justify-between items-center mb-20">
+								<span class="text-18 font-bold">{tableTitle.value}</span>
+								<div class="flex items-center">
+									{slots.actions?.()}
+									{renderTableAction()}
+								</div>
 							</div>
-						)
-					}}
-				>
-					<ElCollapseTransition>
-						<div v-show={collapseVisible.value}>
-							<Form searchSchema={searchSchema.value} v-model={formModel.value} ref={searchRef} />
-						</div>
-					</ElCollapseTransition>
-				</Card>
-				<Card title={tableTitle.value} v-slots={{ headerRight: () => renderTableAction() }}>
-					<ElTable data={tableData.value} {...tableAttrs.value} ref={tableRef} v-loading={tableLoading.value}>
-						{renderColumn(columns.value)}
-					</ElTable>
-					{pagination.value && <div class="mt-10">{renderPagination()}</div>}
-					<ElDrawer
-						v-model={drawerVisible.value}
-						title={title.value}
-						destroy-on-close={true}
-						size={drawerWidthComputed.value}
-						close-on-press-escape={false}
-						append-to-body
+							{content.default?.()}
+						</section>
+					)
+		});
+		return () => (
+			<div class="base-table">
+				{!props.embedded && props.showSearch && (
+					<Card
+						title={searchTitle.value}
+						class="mb-10"
 						v-slots={{
-							footer: () => {
-								if (isView.value)
-									return (
+							headerRight: () => (
+								<div class="flex items-center">
+									{renderSearchFormBtns()}
+									{collapse.value && (
 										<div>
-											<ElButton type="default" onClick={onClose}>
-												关闭
+											<ElButton type="primary" text onClick={() => (collapseVisible.value = !collapseVisible.value)}>
+												<span class="pr-2">{collapseVisible.value ? '收起' : '展开'}</span>
+												<ElIcon>
+													<ArrowUpBold style={arrowStyle.value} />
+												</ElIcon>
 											</ElButton>
 										</div>
-									);
-								const actions = isEdit.value ? editActions.value : addActions.value;
-								return (
-									<div class="flex justify-end">
-										{actions.map((item, index) => {
-											const action = isString(item) ? item : '';
-											const text = isObject(item) ? (item as TActionOption).text : null;
-											switch (action) {
-												case 'close':
-													return (
-														<ElButton type="default" onClick={onClose}>
-															关闭
-														</ElButton>
-													);
-												case 'submit':
-													return (
-														<ElButton type="primary" loading={submitLoading.value} onClick={onSubmit}>
-															提交
-														</ElButton>
-													);
-												default:
-													const button = item as TActionOption;
-													return (
-														<ElButton key={index} {...button.buttonProps} onClick={() => button.handle?.(exposes)}>
-															{text}
-														</ElButton>
-													);
-											}
-										})}
-									</div>
-								);
-							}
+									)}
+								</div>
+							)
 						}}
 					>
-						<Form mode={mode.value} searchSchema={editViewSchema.value} ref={editViewRef} v-model={editFormModel.value} />
-					</ElDrawer>
-				</Card>
+						<ElCollapseTransition>
+							<div v-show={collapseVisible.value}>
+								<Form
+									searchSchema={searchSchema.value}
+									modelValue={formModel.value}
+									onUpdate:modelValue={(value) => {
+										formModel.value = value;
+									}}
+									ref={searchRef}
+								/>
+							</div>
+						</ElCollapseTransition>
+					</Card>
+				)}
+				{props.embedded ? (
+					renderTable()
+				) : (
+					<TableContainer>
+						{renderTable()}
+						{props.showPagination && pagination.value && <div class="mt-10">{renderPagination()}</div>}
+					</TableContainer>
+				)}
+				{!props.embedded && (
+					<TableEditor
+						controller={editor}
+						editViewSchema={props.editViewSchema}
+						addSchema={props.addSchema}
+						editSchema={props.editSchema}
+						detailSchema={props.detailSchema}
+						editModel={props.editModel}
+						drawerWidth={props.drawerWidth}
+						drawerProps={props.drawerProps}
+						beforeOpen={props.beforeOpen}
+						beforeClose={props.beforeClose}
+						addActions={props.addActions}
+						editActions={props.editActions}
+						detailActions={props.detailActions}
+						canAdd={props.canAdd}
+						canEdit={props.canEdit}
+						onOpened={(context) => emit('opened', context)}
+						onClosed={(context) => emit('closed', context)}
+						v-slots={{
+							add: slots.add,
+							edit: slots.edit,
+							detail: slots.detail,
+							editorBefore: slots.editorBefore,
+							editAfter: slots.editAfter
+						}}
+					/>
+				)}
 			</div>
 		);
 	}

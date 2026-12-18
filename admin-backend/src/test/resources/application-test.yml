@@ -6,8 +6,6 @@ spring:
     username: sa
     password: ""
     driver-class-name: org.h2.Driver
-  flyway:
-    enabled: false
 app:
   ai-rag:
     base-url: http://127.0.0.1:8000

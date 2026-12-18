@@ -6,6 +6,7 @@ public class NewRefundTransactionEntity {
     public Long id;
     public long refundRequestId;
     public String merchantRefundNo, provider;
+    public String initiatedBy = "system:refund-reconciliation";
     public int amountCents;
     public LocalDateTime now;
 }

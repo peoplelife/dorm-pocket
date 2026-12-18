@@ -4,7 +4,7 @@ import { getV1Menus } from '@/api';
 import { buildRouteMenuTree } from '@/utils/menu';
 import { ElButton, ElIcon, ElInput, ElInputNumber } from 'element-plus';
 
-export const tableSchema = (exposes): TBaseTableConfig => {
+export const tableSchema = (exposes, canEdit: () => boolean = () => false): TBaseTableConfig => {
 	return {
 		attrs: {
 			rowKey: 'id',
@@ -76,9 +76,11 @@ export const tableSchema = (exposes): TBaseTableConfig => {
 					label: '操作',
 					render: ({ row }) => (
 						<div class="flex  items-center gap-2">
-							<ElButton type="primary" size="small" link onClick={() => exposes.openEdit(row)}>
-								编辑
-							</ElButton>
+							{canEdit() && (
+								<ElButton type="primary" size="small" link onClick={() => exposes.openEdit(row)}>
+									编辑
+								</ElButton>
+							)}
 							<ElButton type="primary" size="small" link onClick={() => exposes.openView(row)}>
 								详情
 							</ElButton>

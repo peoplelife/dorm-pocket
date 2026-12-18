@@ -62,7 +62,8 @@ class BusinessContractIntegrationTest {
         jdbc.execute(
                 "CREATE TABLE IF NOT EXISTS role_menus (id BIGINT AUTO_INCREMENT PRIMARY KEY, role_id BIGINT, menu_id VARCHAR(50), "
                         + "created_at TIMESTAMP, UNIQUE(role_id, menu_id))");
-        for (String table : List.of("user_roles", "role_menus", "users", "roles", "menus"))
+        jdbc.execute("CREATE TABLE IF NOT EXISTS operation_logs(id BIGINT AUTO_INCREMENT PRIMARY KEY,actor_ref VARCHAR(100) NOT NULL,actor_name VARCHAR(100) NOT NULL,action VARCHAR(100) NOT NULL,object_type VARCHAR(50) NOT NULL,object_id VARCHAR(64),summary VARCHAR(2000) NOT NULL,result VARCHAR(20) NOT NULL,failure_category VARCHAR(64),trace_id VARCHAR(128),created_at TIMESTAMP(6) NOT NULL)");
+        for (String table : List.of("operation_logs", "user_roles", "role_menus", "users", "roles", "menus"))
             jdbc.execute("DELETE FROM " + table);
         jdbc.update(
                 "INSERT INTO users(id, username, password, nickname, status, created_at, updated_at) "
@@ -77,6 +78,29 @@ class BusinessContractIntegrationTest {
                         + "(2,'child','home','Child','/child','ChildView','child-icon',1,false,false,'C','child:permission',true)");
         jdbc.update("INSERT INTO role_menus(role_id,menu_id) VALUES (1,'home')");
         authorization = "Bearer " + jwt.createToken(1, "admin", List.of("super_admin"));
+    }
+
+    @Test
+    void staffPermissionChangesAreAuditedWithoutPasswordsAndRollBackOnAuditFailure() throws Exception {
+        mvc.perform(patch("/v1/users/2").header("Authorization", authorization)
+                        .header("X-Trace-Id", "staff-audit-test")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":1,\"roleCodes\":[]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        assertThat(jdbc.queryForMap("SELECT actor_ref,object_type,object_id,result,trace_id FROM operation_logs WHERE result='success'"))
+                .containsEntry("ACTOR_REF", "admin:1").containsEntry("OBJECT_TYPE", "admin_user")
+                .containsEntry("OBJECT_ID", "2").containsEntry("TRACE_ID", "staff-audit-test");
+        assertThat(jdbc.queryForObject("SELECT summary FROM operation_logs WHERE result='success'", String.class))
+                .contains("status", "roleCodes").doesNotContain("123456", "password", "Alice");
+        jdbc.execute("ALTER TABLE operation_logs ADD CONSTRAINT block_system_audit CHECK(result <> 'success' OR trace_id='staff-audit-test')");
+        try {
+            mvc.perform(patch("/v1/users/2").header("Authorization", authorization)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"status\":0}"))
+                    .andExpect(status().is5xxServerError()).andExpect(jsonPath("$.success").value(false));
+            assertThat(jdbc.queryForObject("SELECT status FROM users WHERE id=2", Boolean.class)).isTrue();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM operation_logs WHERE result='failed'", Integer.class)).isEqualTo(1);
+        } finally {
+            jdbc.execute("ALTER TABLE operation_logs DROP CONSTRAINT block_system_audit");
+        }
     }
 
     @Test

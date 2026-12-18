@@ -7,11 +7,18 @@ import AutoImport from 'unplugin-auto-import/vite';
 import path from 'path';
 import UnoCSS from 'unocss/vite';
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
-	const env = loadEnv(mode, process.cwd());
+export default defineConfig(({ command, mode, isPreview }) => {
+	const env = loadEnv(mode, __dirname);
 	const baseAPI = env.VITE_BASE_API;
 	const apiURL = env.VITE_BASE_URL;
+	if (!baseAPI || !/^\/[\w-]+(?:\/[\w-]+)*$/.test(baseAPI)) {
+		throw new Error('请在 admin/.env 配置 VITE_BASE_API，使用 /api 这样的同源路径前缀');
+	}
+	if (command === 'serve' && !isPreview && !/^https?:\/\/[^\s]+$/.test(apiURL || '')) {
+		throw new Error(`请在 admin/.env.${mode}.local 配置 VITE_BASE_URL，填写后端的 HTTP/HTTPS 地址`);
+	}
 	return {
+		envDir: __dirname,
 		base: '/', //打包后前端静态资源访问的基础路径
 		//插件集成
 		plugins: [
@@ -46,13 +53,15 @@ export default defineConfig(({ mode }) => {
 		server: {
 			sourcemap: true,
 			//代理配置，解决开发环境下的跨域问题
-			proxy: {
-				[baseAPI]: {
-					target: `${apiURL}`,
-					changeOrigin: true,
-					rewrite: (path) => path.replace(new RegExp(`^${baseAPI}`), '')
-				}
-			}
+			proxy: apiURL
+				? {
+						[`^${baseAPI}(?:/|$)`]: {
+							target: apiURL,
+							changeOrigin: true,
+							rewrite: (path) => path.replace(new RegExp(`^${baseAPI}`), '')
+						}
+					}
+				: undefined
 		},
 		//构建配置
 		build: {
@@ -99,7 +108,7 @@ export default defineConfig(({ mode }) => {
 		//开发依赖预构建
 		optimizeDeps: {},
 		esbuild: {
-			drop: ['console', 'debugger']
+			drop: mode === 'production' ? ['console', 'debugger'] : []
 		}
 	};
 });

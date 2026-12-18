@@ -7,7 +7,7 @@ npm ci
 npm run dev:h5
 ```
 
-用户端直接使用 [admin-backend 的38个App接口](../admin-backend/docs/app-api.md)，字段与类型遵循 [新接口设计2.7](../docs/design/app-backend/接口设计.md) 及实际 App Controller/DTO。请求层不转换旧字段或旧响应，旧 `backend/` 不再是本客户端的接口目标。
+用户端直接使用 [admin-backend 的38个App接口](../admin-backend/docs/app-api.md)，字段与类型遵循 [新接口设计2.7](../docs/design/app-backend/接口设计.md) 及实际 App Controller/DTO。请求层不转换旧字段或旧响应，旧 `backend/` 工程已删除。
 
 先按后端说明配置并启动 `admin-backend/`，默认端口3000。H5请求同源 `/api/v1/app`，开发代理去掉 `/api` 后转发至 `http://localhost:3000/v1/app`，保留原始Host（含端口）使其与Origin一致。生产站点也须将 `/api/v1/app/**` 转发为后端 `/v1/app/**`，保留Host、Authorization、Content-Type、X-Client-Type、Idempotency-Key等请求头；Nginx可用`proxy_set_header Host $http_host`。若网关必须改写Host，则在后端所选环境YAML的`dorm.app.allowed-origins`填写实际前端来源，避免登录POST被CORS拒绝。
 

@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 @Service
 public class PaymentService {
@@ -98,6 +99,10 @@ public class PaymentService {
                                     row.scene = scene;
                                     row.provider =
                                             scene.startsWith("wechat_") ? "wechat" : "alipay";
+                                    String source = gateway.fundingSource();
+                                    row.fundingSource = source == null ? "unverified" : source;
+                                    if (!Set.of("simulated", "real", "unverified").contains(row.fundingSource))
+                                        throw BusinessException.of(BusinessFailure.DEPENDENCY_UNAVAILABLE);
                                     row.amountCents = order.totalCents();
                                     row.expiresAt = order.paymentExpiresAt();
                                     row.now = now();
@@ -190,15 +195,32 @@ public class PaymentService {
 
     /** Server-side reconciliation only; never accepts a client's claimed payment result. */
     public void reconcile(long paymentId) {
+        reconcileInternal(paymentId, null);
+    }
+
+    /** Manual reconciliation audits each durable stage inside its owning transaction. */
+    public void reconcile(long paymentId, Consumer<String> audit) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Channel query must run outside a database transaction");
+        reconcileInternal(paymentId, Objects.requireNonNull(audit));
+    }
+
+    private void reconcileInternal(long paymentId, Consumer<String> audit) {
         PaymentEntity payment = mapper.payment(paymentId);
         if (payment == null) throw BusinessException.of(BusinessFailure.NOT_FOUND);
         PaymentGateway.PaymentResult result;
         try {
             result = gateway.query(command(payment));
         } catch (RuntimeException failure) {
+            if (audit != null) tx.executeWithoutResult(ignored -> {
+                lockOrder(payment.orderId());
+                PaymentEntity current = mapper.lockPayment(paymentId);
+                if (Set.of("created", "processing").contains(current.status())) mapper.processing(paymentId, now());
+                audit.accept("stage=query_unknown;status=" + mapper.payment(paymentId).status());
+            });
             throw dependencyFailure(failure);
         }
-        applyVerified(paymentId, result);
+        applyVerified(paymentId, result, audit);
     }
 
     public List<Long> reconcilablePaymentIds() {
@@ -224,6 +246,10 @@ public class PaymentService {
     }
 
     private PaymentEntity applyVerified(long paymentId, PaymentGateway.PaymentResult result) {
+        return applyVerified(paymentId, result, null);
+    }
+
+    private PaymentEntity applyVerified(long paymentId, PaymentGateway.PaymentResult result, Consumer<String> audit) {
         PaymentEntity reference = mapper.payment(paymentId);
         if (reference == null) throw BusinessException.of(BusinessFailure.NOT_FOUND);
         validateResult(reference, result);
@@ -243,6 +269,7 @@ public class PaymentService {
                                                         result.receivedAmountCents())))
                                     throw BusinessException.of(
                                             BusinessFailure.DEPENDENCY_UNAVAILABLE);
+                                if (audit != null) audit.accept("stage=verified_replay;status=succeeded");
                                 return payment;
                             }
                             LocalDateTime current = now();
@@ -299,7 +326,9 @@ public class PaymentService {
                                         throw BusinessException.of(
                                                 BusinessFailure.DEPENDENCY_UNAVAILABLE);
                             }
-                            return mapper.payment(paymentId);
+                            PaymentEntity latest = mapper.payment(paymentId);
+                            if (audit != null) audit.accept("stage=verified;status=" + latest.status());
+                            return latest;
                         }));
     }
 

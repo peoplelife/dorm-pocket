@@ -7,12 +7,16 @@ import { patchV1RolesById, postV1Roles } from '@/api';
 import { ElMessage } from 'element-plus';
 import { buildRouteMenuTree } from '@/utils/menu';
 import { useAuthStore } from '@/stores/modules/auth';
+import { usePermission } from '@/hooks/usePermission';
 
 export default defineComponent({
 	setup() {
+		const canCreate = usePermission('system:role:create');
+		const canUpdate = usePermission('system:role:update');
 		const authStore = useAuthStore();
 
 		const onAdd = async (exposes, setSubmitLoading) => {
+			if (!canCreate.value) return;
 			const model = exposes.editViewRef.value.getModel();
 			setSubmitLoading(true);
 			try {
@@ -20,11 +24,14 @@ export default defineComponent({
 				ElMessage.success('新增成功');
 				exposes.drawerVisible.value = false;
 				exposes.onReset();
+			} catch {
+				// Keep the draft; shared authorization recovery removes stale controls.
 			} finally {
 				setSubmitLoading(false);
 			}
 		};
 		const onEdit = async (exposes, setSubmitLoading) => {
+			if (!canUpdate.value) return;
 			const model = exposes.editViewRef.value.getModel();
 			setSubmitLoading(true);
 			try {
@@ -32,6 +39,8 @@ export default defineComponent({
 				ElMessage.success('编辑成功');
 				exposes.drawerVisible.value = false;
 				exposes.onReset();
+			} catch {
+				// Keep the open draft while current permissions are refreshed.
 			} finally {
 				setSubmitLoading(false);
 			}
@@ -53,10 +62,12 @@ export default defineComponent({
 			<>
 				<div class="user-mannagement">
 					<BaseTable
-						tableConfig={tableConfig}
+						tableConfig={(exposes) => tableConfig(exposes, () => canUpdate.value)}
 						searchSchema={searchSchema()}
 						editViewSchema={editSchema(menuList.value)}
 						tableActions={['add']}
+						canAdd={canCreate.value}
+						canEdit={canUpdate.value}
 						rowKey="id"
 						onAdd={onAdd}
 						onEdit={onEdit}

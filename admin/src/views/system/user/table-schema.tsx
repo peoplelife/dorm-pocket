@@ -2,14 +2,13 @@ import type { TBaseTableConfig } from '@/components/base/BaseTable';
 import { getV1Users } from '@/api';
 import { ElButton } from 'element-plus';
 import { formatDateTime } from '@/utils/time';
-export const tableConfig = (exposes: any): TBaseTableConfig => {
+export const tableConfig = (exposes: any, canEdit: () => boolean = () => false): TBaseTableConfig => {
 	return {
 		attrs: {
 			rowKey: 'id'
 		},
 		fetch: {
-			api: getV1Users,
-			converter: (res) => res.list ?? []
+			api: getV1Users
 		},
 		columns: [
 			{
@@ -60,9 +59,11 @@ export const tableConfig = (exposes: any): TBaseTableConfig => {
 					label: '操作',
 					render: ({ row }) => (
 						<div class="flex  items-center gap-2">
-							<ElButton type="primary" size="small" link onClick={() => exposes.openEdit(row)}>
-								编辑
-							</ElButton>
+							{canEdit() && (
+								<ElButton type="primary" size="small" link onClick={() => exposes.openEdit(row)}>
+									编辑
+								</ElButton>
+							)}
 							<ElButton type="primary" size="small" link onClick={() => exposes.openView(row)}>
 								详情
 							</ElButton>

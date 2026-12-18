@@ -6,4 +6,4 @@ export const HOME_URL: string = '/home';
 export const LOGIN_URL: string = '/login';
 
 //默认的主题颜色
-export const DEFAULT_PRIMARY: string = '#009688';
+export const DEFAULT_PRIMARY: string = '#275C40';

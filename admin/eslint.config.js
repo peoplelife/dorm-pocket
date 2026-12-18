@@ -39,6 +39,7 @@ export default defineConfig([
 			'*.config.mjs',
 
 			// 自动生成的文件
+			'src/api/**',
 			'auto-imports.d.ts',
 			'components.d.ts',
 

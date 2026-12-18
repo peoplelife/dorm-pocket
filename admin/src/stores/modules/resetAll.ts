@@ -2,7 +2,9 @@ import { useUserStore } from '@/stores/modules/user';
 import { useTabsStore } from '@/stores/modules/tabs';
 import { useGlobalStore } from '@/stores/modules/global';
 import { useAuthStore } from '@/stores/modules/auth';
+import { clearDynamicRouters } from '@/routers/modules/dynamicRouters';
 export default function resetAll() {
+	clearDynamicRouters();
 	const userStore = useUserStore();
 	const tabsStore = useTabsStore();
 	const globalStore = useGlobalStore();

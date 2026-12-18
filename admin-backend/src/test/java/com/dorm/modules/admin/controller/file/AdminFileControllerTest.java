@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequ
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.util.List;
 
 @SpringBootTest(classes = DormApplication.class)
@@ -43,6 +44,8 @@ class AdminFileControllerTest {
 
     @Autowired private JwtService jwtService;
 
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     @org.springframework.boot.test.mock.mockito.MockBean
     private com.dorm.modules.admin.mapper.UserMapper authenticationUsers;
 
@@ -54,6 +57,12 @@ class AdminFileControllerTest {
 
     @org.junit.jupiter.api.BeforeEach
     void setUpAuthenticationAccount() {
+        jdbc.execute("CREATE TABLE IF NOT EXISTS categories(id BIGINT PRIMARY KEY,icon_url VARCHAR(2048))");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS products(id BIGINT PRIMARY KEY,cover_image_url VARCHAR(2048))");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS order_items(id BIGINT PRIMARY KEY,cover_image_url VARCHAR(2048))");
+        jdbc.update("DELETE FROM categories");
+        jdbc.update("DELETE FROM products");
+        jdbc.update("DELETE FROM order_items");
         org.mockito.Mockito.when(userRoles.selectActiveRolesByUserId(7L))
                 .thenReturn(
                         List.of(
@@ -142,6 +151,43 @@ class AdminFileControllerTest {
         mockMvc.perform(request)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("文件数量超过限制（最多10个）"));
+    }
+
+    @Test
+    void referencedCatalogueAndHistoricalImagesCannotBeDeletedThroughPathAliases() throws Exception {
+        String token = jwtService.createToken(7L, "uploader", List.of("operator"));
+        Files.createDirectories(publicDirectory.resolve("public/uploads"));
+        Path image = publicDirectory.resolve("public/uploads/retained.png");
+        Files.writeString(image, "retained-image");
+        for (String reference : List.of("categories:icon_url", "products:cover_image_url", "order_items:cover_image_url")) {
+            String[] target = reference.split(":");
+            jdbc.update("INSERT INTO " + target[0] + "(id," + target[1] + ") VALUES(1,?)", "/public/uploads/retained.png");
+            for (String alias : List.of("/public/uploads/retained.png", "uploads/retained.png", "/public/uploads/./retained.png")) {
+                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/v1/files")
+                                .contentType("application/json").content("{\"filePath\":\"" + alias + "\"}")
+                                .header("Authorization", "Bearer " + token))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(100001));
+                assertThat(image).hasContent("retained-image");
+            }
+            jdbc.update("DELETE FROM " + target[0]);
+        }
+    }
+
+    @Test
+    void encodedAndAbsoluteReferencesAlsoRetainTheUnderlyingLocalImage() throws Exception {
+        String token = jwtService.createToken(7L, "uploader", List.of("operator"));
+        Files.createDirectories(publicDirectory.resolve("public/uploads"));
+        Path image = publicDirectory.resolve("public/uploads/retained.png");
+        Files.writeString(image, "retained-image");
+        for (String url : List.of("/public/uploads/%72etained.png", "https://shop.example.test/public/uploads/retained.png?version=1")) {
+            jdbc.update("INSERT INTO categories(id,icon_url) VALUES(1,?)", url);
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/v1/files")
+                            .contentType("application/json").content("{\"filePath\":\"/public/uploads/retained.png\"}")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(100001));
+            assertThat(image).hasContent("retained-image");
+            jdbc.update("DELETE FROM categories");
+        }
     }
 
     @Test

@@ -98,7 +98,11 @@ class PaymentMySqlTest {
     }
 
     private PaymentService mockService() {
-        return new PaymentService(db.mapper(PaymentMapper.class), new PlaceholderPaymentGateway(),
+        return mockService(db.mapper(PaymentMapper.class));
+    }
+
+    private PaymentService mockService(PaymentMapper mapper) {
+        return new PaymentService(mapper, new PlaceholderPaymentGateway(),
                 inventory, new GroupLifecycleService(db.mapper(GroupMapper.class)), orderLifecycle,
                 delivery, new SystemRefundService(db.mapper(RefundMapper.class)), db.transactions);
     }
@@ -108,11 +112,36 @@ class PaymentMySqlTest {
         var mock = mockService();
         long id = Long.parseLong(mock.create(1, 1, "h5", "wechat_h5").response().paymentId());
         assertEquals("pending_payment", db.jdbc.queryForObject("SELECT lifecycle_status FROM orders WHERE id=1", String.class));
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            var results = executor.invokeAll(List.<Callable<PaymentStatusResponse>>of(
-                    () -> mock.confirm(1, id, "123456"),
-                    () -> mock.confirm(1, id, "654321")));
-            for (var result : results) assertTrue(result.get().isAcceptedForOrder());
+        CountDownLatch beforeOrderLock = new CountDownLatch(1);
+        CountDownLatch allowOrderLock = new CountDownLatch(1);
+        PaymentMapper delegate = db.mapper(PaymentMapper.class);
+        PaymentMapper waiting = (PaymentMapper) Proxy.newProxyInstance(
+                PaymentMapper.class.getClassLoader(), new Class<?>[] {PaymentMapper.class},
+                (proxy, method, arguments) -> {
+                    if ("lockOrder".equals(method.getName())) {
+                        beforeOrderLock.countDown();
+                        if (!allowOrderLock.await(10, TimeUnit.SECONDS))
+                            throw new IllegalStateException("confirmation order lock test timed out");
+                    }
+                    try {
+                        return method.invoke(delegate, arguments);
+                    } catch (InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                });
+        var waitingConfirmation = mockService(waiting);
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<PaymentStatusResponse> result = executor.submit(() -> waitingConfirmation.confirm(1, id, "654321"));
+            try {
+                // The waiting request has read the old payment/order before the other commits.
+                assertTrue(beforeOrderLock.await(10, TimeUnit.SECONDS));
+                assertTrue(mock.confirm(1, id, "123456").isAcceptedForOrder());
+            } finally {
+                allowOrderLock.countDown();
+            }
+            var repeated = result.get(10, TimeUnit.SECONDS);
+            assertEquals("succeeded", repeated.status());
+            assertTrue(repeated.isAcceptedForOrder());
         }
         assertEquals(1, count("payments"));
         assertEquals(1, count("deliveries"));
@@ -197,7 +226,7 @@ class PaymentMySqlTest {
         service.ensureClosable(1);
         db.tx(
                 () -> {
-                    inventory.release(1);
+                    inventory.release(1, "system:order");
                     db.jdbc.update(
                             "UPDATE orders SET lifecycle_status='closed',closed_at=UTC_TIMESTAMP(6),close_reason='取消' WHERE id=1");
                 });

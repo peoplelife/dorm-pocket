@@ -15,12 +15,6 @@ spring:
       request-timeout: 5m
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-  flyway:
-    enabled: false
-    locations: classpath:db/dorm-migration
-    table: dorm_schema_history
-    baseline-on-migrate: true
-    baseline-version: 0
   sql:
     init:
       mode: never

@@ -11,6 +11,9 @@ import java.util.List;
 public interface PaymentGateway {
     List<String> scenes(String clientType);
 
+    /** Persisted at payment creation; adapters must never infer this from merchant number/profile. */
+    default String fundingSource() { return "unverified"; }
+
     /** Reject an unavailable channel before creating any durable payment record. */
     default void requireConfigured() {}
 

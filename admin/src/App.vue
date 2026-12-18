@@ -10,7 +10,7 @@ initTheme();
 
 <template>
 	<el-config-provider :locale="zhCn" size="default" :z-index="200">
-		<WaterMark>
+		<WaterMark text="寝口袋 · 经营后台" :font-size="22">
 			<router-view />
 		</WaterMark>
 	</el-config-provider>

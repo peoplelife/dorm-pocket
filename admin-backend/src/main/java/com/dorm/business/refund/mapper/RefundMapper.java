@@ -87,8 +87,8 @@ public interface RefundMapper {
             @Param("id") long id, @Param("status") String status, @Param("now") LocalDateTime now);
 
     @Insert(
-            "INSERT INTO refund_transactions(refund_request_id,merchant_refund_no,provider,amount_cents,status,created_at,updated_at) "
-                    + "VALUES(#{refundRequestId},#{merchantRefundNo},#{provider},#{amountCents},'created',#{now},#{now})")
+            "INSERT INTO refund_transactions(refund_request_id,merchant_refund_no,provider,initiated_by,amount_cents,status,created_at,updated_at) "
+                    + "VALUES(#{refundRequestId},#{merchantRefundNo},#{provider},#{initiatedBy},#{amountCents},'created',#{now},#{now})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int createTransaction(NewRefundTransactionEntity row);
 

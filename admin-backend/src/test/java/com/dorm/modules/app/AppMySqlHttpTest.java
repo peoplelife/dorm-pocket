@@ -35,7 +35,6 @@ import java.util.*;
         classes = DormApplication.class,
         properties = {
             "app.ai-rag.service-token=test-only-unused-token",
-            "spring.flyway.enabled=false",
             "dorm.jobs.enabled=false",
             "dorm.payment.reconciliation-enabled=false"
         })

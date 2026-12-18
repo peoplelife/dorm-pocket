@@ -10,6 +10,9 @@ import java.util.List;
 /** 微信、支付宝渠道占位；接入渠道后替换此适配器，订单与履约流程保持一致。 */
 public final class PlaceholderPaymentGateway implements PaymentGateway {
     @Override
+    public String fundingSource() { return "simulated"; }
+
+    @Override
     public String paymentNumberPrefix() {
         return "LOCAL_P";
     }

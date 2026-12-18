@@ -1,6 +1,6 @@
 # 寝口袋后端工程
 
-> 寝口袋App共34个接口，HTTP入口位于 modules/app，共享规则位于 business；后台和AI分别位于 modules/admin、modules/ai，独立导入 /v3/api-docs/app。启动、手动启用迁移、Redis和真实渠道边界见[App后端运行说明](docs/app-api.md)。下文保留模板系统/AI说明；模板表仍不自动迁移，App迁移默认关闭。
+> 寝口袋App共38个接口，HTTP入口位于 modules/app，共享规则位于 business；后台和AI分别位于 modules/admin、modules/ai，独立导入 /v3/api-docs/app。启动、两份SQL初始化、Redis和真实渠道边界见[App后端运行说明](docs/app-api.md)。下文保留模板系统/AI说明；当前工程不使用Flyway，应用启动不建表或改表。
 
 基于 Java 21、Spring Boot 3.5.6、Maven 和 MyBatis-Plus 的管理后台。沿用 `backend` 的非 AI 接口和前端 JSON 契约，使用 MySQL 基础表与 OAuth 关联表，并通过 Python AI 服务提供非流式聊天和基于会话的 SSE 对话接口。
 
@@ -8,7 +8,7 @@ Java 根包为 `com.dorm`，启动类为 `DormApplication`。Maven 坐标 `com.d
 
 ## 项目结构（当前实现）
 
-当前代码已按 modules/admin、modules/app、modules/ai 区分入口，交易规则与数据访问统一放 business；完整职责和实际路径见[后端模块与工程规范](docs/module-architecture.md)。旧 backend 继续服务现有 app，前端未切换到新接口。
+当前代码已按 modules/admin、modules/app、modules/ai 区分入口，交易规则与数据访问统一放 business；完整职责和实际路径见[后端模块与工程规范](docs/module-architecture.md)。App已直接访问新后端`/v1/app`，旧 `backend/` 工程已删除。经营后台P0入口为`/v1/admin`，字段契约及页面见[经营后台实现说明](../docs/design/admin-backend/README.md)。
 
 ```text
 admin-backend/
@@ -26,8 +26,10 @@ admin-backend/
 │   ├── application.yml          # 公共配置，默认dev
 │   ├── application-dev.yml      # 开发环境MySQL/Redis/AI配置
 │   ├── application-test.yml     # 部署测试环境MySQL/Redis/AI配置
-│   ├── application-prod.yml     # 生产环境MySQL/Redis/AI配置
-│   └── db/dorm-migration/       # 现有 17 表 Flyway 脚本，路径和版本不变
+│   └── application-prod.yml     # 生产环境MySQL/Redis/AI配置
+├── sql/
+│   ├── schema.sql              # 建库及24张完整表
+│   └── seed.sql                # 全部种子，重跑保留现有数据
 └── src/test/                    # 镜像入口模块与共享领域的契约/业务测试
 ```
 
@@ -35,7 +37,7 @@ admin-backend/
 
 ## 数据库初始化
 
-新库可直接导入 [sql/init.sql](sql/init.sql)：包含后管6表、App17表，以及角色、菜单、按钮权限、角色授权和App联调示例目录（1店铺、5分类、2商品、4规格及首次入库流水）。示例参数不是正式经营规则；图片使用App随包静态资源，真实短信/支付仍须接入。默认管理员 `admin` 与预生成的Argon2id密码哈希已包含在初始化数据中，初始密码为 `Dorm@123456`，导入即可登录。分步导入与Flyway路线见 [SQL说明](sql/README.md)。手工完整导入后保持 `spring.flyway.enabled: false`，不能再直接执行App V1。
+新库依次执行 [sql/schema.sql](sql/schema.sql)、[sql/seed.sql](sql/seed.sql)。前者创建 dorm_pocket 及后管6表、App17表、经营审计1表，支付/退款表直接含 funding_source、initiated_by；后者提供默认管理员哈希、角色、菜单、按钮权限、角色授权及App联调示例目录（1店铺、5分类、2商品、4规格及首次入库流水）。种子重跑只补缺失数据，保留现有密码、授权、商品资料、实存/占用与历史流水，不自动为现有人员分配经营角色或恢复已撤权项。初始登录信息及执行条件见 [SQL说明](sql/README.md)。已有库须单独核对结构，建表脚本不承担自动升级；当前不使用Flyway依赖、配置或生产迁移目录。示例参数不是正式经营规则，图片使用App随包静态资源，真实短信/支付仍须接入。
 
 ## 启动
 
@@ -43,7 +45,7 @@ admin-backend/
 
 | 文件 | 用途 |
 |---|---|
-| [application.yml](src/main/resources/application.yml) | 公共配置，默认环境dev；迁移默认关闭 |
+| [application.yml](src/main/resources/application.yml) | 公共配置，默认环境dev；启动不建表或改表 |
 | [application-dev.yml](src/main/resources/application-dev.yml) | 开发环境的MySQL、Redis、AI、JWT及H5配置 |
 | [application-test.yml](src/main/resources/application-test.yml) | 部署测试环境，使用MySQL，库名dorm_pocket |
 | [application-prod.yml](src/main/resources/application-prod.yml) | 生产环境，使用MySQL，库名dorm_pocket |
@@ -57,7 +59,6 @@ admin-backend/
 | `app.jwt.secret` | 后台JWT签名配置；prod需填写至少32个UTF-8字节，与App数据库会话无关 |
 | `app.auth.github.*` | GitHub登录开关及应用/回调配置；默认关闭 |
 | `dorm.app.allowed-origins` / `public-url` | 实际H5跨域来源及公开分享地址；同源代理无需配置跨域来源 |
-| `spring.flyway.enabled` | 默认false；核对数据库后按初始化路线启用 |
 | `dorm.jobs.enabled` | dev/test/prod均为true，启用订单超时关单，每轮完成后间隔30秒扫描 |
 | `dorm.payment.reconciliation-enabled` | 默认false；真实渠道接入后按需开启后台对账 |
 | `server.port` | 默认3000 |
@@ -77,7 +78,7 @@ java -jar target/dorm-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=prod
 
 IDEA的Active profiles留空默认dev，填test或prod切换；原dorm profile已合并，不再使用prod,dorm。Spring Boot仍按标准优先级处理外部覆盖，若IDEA中已有同名环境变量/启动参数，移除旧配置后才会使用YAML中的值。文件随classpath加载，修改后重启；Java不会读取前端.env。
 
-后管6表和App17表按[SQL说明](sql/README.md)初始化；完整导入后保持迁移关闭。Maven/JUnit自动化测试使用`src/test/resources/application-test.yml`中的H2隔离配置，不打入发布JAR；部署test仍连接主资源YAML中填写的MySQL。真实交易的MySQL/Redis回归使用独立临时实例，见[App运行说明](docs/app-api.md)。
+后管6表、App17表和经营审计表按[SQL说明](sql/README.md)用两份SQL初始化；启动前核对目标库结构。Maven/JUnit自动化测试使用`src/test/resources/application-test.yml`中的H2隔离配置，不打入发布JAR；部署test仍连接主资源YAML中填写的MySQL。真实交易的MySQL/Redis回归使用独立临时实例，见[App运行说明](docs/app-api.md)。
 
 ## Apifox 接口文档
 
@@ -125,7 +126,7 @@ IDEA的Active profiles留空默认dev，填test或prod切换；原dorm profile�
 
 页面生成工作区按当前登录用户隔离，恢复和重置接口返回 `messages / pageSpec / preview`；发送消息仅接受 `content`（非空、最多 4000 字符），使用公共默认模型。流返回 `status / message / clarification / page_spec / preview / done / error` 事件及心跳，Java 透传服务端身份和 trace ID。页面预览数据为合成数据；工作区由 Python Redis 保存。沿用 `AI_RAG_*` 配置和 SSE 错误约定。
 
-在线评测沿用 JWT、服务凭证和追踪头，所有者取自已认证身份。创建返回 201、删除返回 204，分页使用 `page / pageSize`。一次同步评测 1～50 道题，可开启答案生成及评审；前端评测请求和 Java RAG 读取默认均为 60 秒，超时后应先刷新运行历史确认是否保存。前端入口为“AI → 知识库检索评测”（`/#/ai/rag-evaluation`），菜单组件路径为 `/ai/ragEvaluation/index`。菜单 SQL 见 `docs/sql/2026-11-05-add-ai-evaluation-menu.sql`；使用前需重启三端并升级 Python Alembic 迁移。
+在线评测沿用 JWT、服务凭证和追踪头，所有者取自已认证身份。创建返回 201、删除返回 204，分页使用 `page / pageSize`。一次同步评测 1～50 道题，可开启答案生成及评审；前端评测请求和 Java RAG 读取默认均为 60 秒，超时后应先刷新运行历史确认是否保存。前端入口为“AI → 知识库检索评测”（`/#/ai/rag-evaluation`），菜单组件路径为 `/ai/ragEvaluation/index`。菜单及其初始授权已包含在 [sql/seed.sql](sql/seed.sql)，不再另执行菜单补丁；使用前需重启三端并升级 Python Alembic 迁移。
 
 ## 测试
 

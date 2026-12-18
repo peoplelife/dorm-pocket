@@ -7,11 +7,12 @@ import { LOGIN_URL } from '@/config';
 import { useUserStore } from '@/stores/modules/user';
 import { computed } from 'vue';
 import GitHubAccountDialog from './GitHubAccountDialog';
+import { publicImageUrl } from '@/utils/image';
 export default defineComponent({
 	setup() {
 		const userStore = useUserStore();
 		const accountDialogVisible = ref(false);
-		const avatar = computed(() => import.meta.env.VITE_API_URL + userStore.userInfo.avatar);
+		const avatar = computed(() => (userStore.userInfo.avatar ? publicImageUrl(userStore.userInfo.avatar) : ''));
 		//退出登录
 		const logout = async () => {
 			await logoutRequest();
@@ -33,7 +34,13 @@ export default defineComponent({
 						//默认插槽
 						default: () => (
 							<div class="w-40 h-40 rounded-full overflow-hidden cursor-pointer">
-								<img src={avatar.value} alt="头像" class="w-full h-full" />
+								{avatar.value ? (
+									<img src={avatar.value} alt="头像" class="w-full h-full" />
+								) : (
+									<span class="management-avatar">
+										{(userStore.userInfo.nickname || userStore.userInfo.username || '我').slice(0, 1)}
+									</span>
+								)}
 							</div>
 						),
 						//下拉菜单插槽

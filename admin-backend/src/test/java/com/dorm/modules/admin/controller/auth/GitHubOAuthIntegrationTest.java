@@ -260,6 +260,9 @@ class GitHubOAuthIntegrationTest {
 
     @Test
     void superAdminAndASpecificallyFilePermittedRoleCanUploadBatchAndDelete() throws Exception {
+        jdbc.execute("CREATE TABLE IF NOT EXISTS categories(id BIGINT PRIMARY KEY,icon_url VARCHAR(2048))");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS products(id BIGINT PRIMARY KEY,cover_image_url VARCHAR(2048))");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS order_items(id BIGINT PRIMARY KEY,cover_image_url VARCHAR(2048))");
         jdbc.update("UPDATE roles SET code='super_admin' WHERE id=1");
         jdbc.update(
                 "INSERT INTO roles(id,name,code,status) VALUES(3,'File manager','file_manager',true)");

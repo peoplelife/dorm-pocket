@@ -10,7 +10,6 @@ export const Radio = defineComponent({
 	emits: ['update:modelValue'],
 	setup(props, { attrs, emit }) {
 		const { modelValue } = toRefs(props);
-		const { options, ...radioAttrs } = attrs as any;
 		const value = computed({
 			get: () => modelValue.value,
 			set: (val) => {
@@ -18,6 +17,7 @@ export const Radio = defineComponent({
 			}
 		});
 		const renderRadio = () => {
+			const { options, ...radioAttrs } = attrs as any;
 			return options.map((item) => {
 				return (
 					<ElRadio {...radioAttrs} value={item.value} key={item.value}>

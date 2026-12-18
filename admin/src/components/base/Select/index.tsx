@@ -7,6 +7,7 @@ export interface OptionProps {
 }
 export const BaseSelect = defineComponent({
 	name: 'BaseSelect',
+	inheritAttrs: false,
 	props: {
 		modelValue: {
 			type: [String, Number, Boolean],
@@ -17,20 +18,21 @@ export const BaseSelect = defineComponent({
 	setup(props, { emit, attrs }) {
 		const { modelValue } = toRefs(props);
 
-		const { options, ...selectAttrs } = attrs as any;
-
 		const value = computed({
 			get: () => modelValue.value,
 			set: (val) => {
 				emit('update:modelValue', val);
 			}
 		});
-		return () => (
-			<ElSelect {...selectAttrs} v-model={value.value}>
-				{options?.map((option: OptionProps) => {
-					return <ElOption {...option} key={option.value} />;
-				})}
-			</ElSelect>
-		);
+		return () => {
+			const { options, ...selectAttrs } = attrs;
+			return (
+				<ElSelect {...selectAttrs} v-model={value.value}>
+					{(options as OptionProps[] | undefined)?.map((option: OptionProps) => {
+						return <ElOption {...option} key={option.value} />;
+					})}
+				</ElSelect>
+			);
+		};
 	}
 });

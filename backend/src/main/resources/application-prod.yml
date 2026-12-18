@@ -1,9 +1,0 @@
-springdoc:
-  api-docs:
-    enabled: false
-  swagger-ui:
-    enabled: false
-
-dorm-pocket:
-  auth:
-    cookie-secure: true

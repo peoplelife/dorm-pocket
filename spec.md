@@ -2,13 +2,13 @@
 
 | 项目 | 约定 |
 |---|---|
-| 版本 | 0.64 |
-| 日期 | 2026-12-11 |
-| 当前阶段 | App已直接接入设计2.7的新后端38接口；宿舍拼单选品页复用现有接口，真实短信/支付渠道待接入 |
+| 版本 | 0.67 |
+| 日期 | 2026-12-15 |
+| 当前阶段 | App已接入新后端38接口；经营后台P0十八页及37接口已实现，验证和启用边界见交付记录；真实渠道、P1分析和实际库升级另行执行 |
 | 仓库名称 | dorm-pocket |
 | 用户端目录 | app |
 | 运营端目录 | admin |
-| 当前业务后端 | admin-backend；按 admin/app/ai 入口与共享 business 组织，旧backend保留但不再由app调用 |
+| 当前业务后端 | admin-backend；按 admin/app/ai 入口与共享 business 组织 |
 | AI 服务目录 | ai-chat |
 | 目标终端 | H5、iOS App、Android App |
 
@@ -21,17 +21,19 @@
 参考文档：
 
 - [需求规格说明书](./寝口袋_需求规格说明书.md)：产品范围、页面需求、业务流程与验收标准。
+- [后台管理需求规格说明书](./寝口袋_后台管理需求规格说明书.md)：经营后台页面、角色权限、业务边界与验收标准；开发分批见[后台管理总计划](./docs/superpowers/plans/2026-12-14-admin-management-plan.md)。
 - [数据库表设计](./寝口袋_数据库表设计.md)：表、字段、约束、索引与交易事务。
 - [技术选型方案](./寝口袋_技术选型方案.md)：跨端方案、技术栈、部署与平台限制。
 - [业务设计2.7](./docs/design/app-backend/README.md)：17张业务表、38个App接口及22页交互（地址列表与表单拆页、拼单创建/邀请/选品拆页），三端统一Bearer；仅订单保留提交键，支付/退款按业务单号和状态处理；规格库存合表，支持手机号验证码登录、全天营业和地址自由填写，完整字段以这些文档为准。
-- [数据库初始化与后管基础数据](./admin-backend/sql/README.md)：23表完整SQL、角色/菜单/权限授权，以及预置Argon2id密码哈希的默认管理员。
+- [数据库初始化与后管基础数据](./admin-backend/sql/README.md)：仅维护 `schema.sql` 和 `seed.sql`；前者建库及24张完整表，后者提供后管授权与App示例基础数据，重跑保留现有密码、授权和商品库存。
+- [经营后台接口与页面](./docs/design/admin-backend/README.md)：P0经营契约、权限、字段裁剪与初始化说明；实际验证与未执行项见[开发交付记录](./docs/design/admin-backend/delivery-report.md)，P1分析和真实渠道接入另行开发。
 - [后端模块与工程规范](./admin-backend/docs/module-architecture.md)：admin/app/ai 模块、共享业务、文件职责与依赖方向；当前代码已按该结构迁移。
 
 用户后续明确的决定优先于文档中的暂定建议。发现文档冲突时，应指出具体冲突并同步相关说明，不能在代码中悄悄选择一套不同的业务规则。
 
-用户端目录已由 frontend 改名为 `app/`。运营端模板已复制为 `admin/`、`admin-backend/` 和 `ai-chat/`，App已切换到 `admin-backend/` 的 `/v1/app`，旧 `backend/` 保留但不参与新请求。按现有页面从用例、接口到表重新设计的新业务已在 admin-backend 实现，并已从原 dorm 包与根层包迁入 modules/admin、modules/app、modules/ai 与共享 business。原 [接口迁移计划](./docs/superpowers/plans/2026-11-25-backend-migration.md) 已归档，不再按其复制旧业务或重命名模板表。
+用户端目录已由 frontend 改名为 `app/`。运营端模板已复制为 `admin/`、`admin-backend/` 和 `ai-chat/`，App已切换到 `admin-backend/` 的 `/v1/app`，旧 `backend/` 工程已删除。按现有页面从用例、接口到表重新设计的新业务已在 admin-backend 实现，并已从原 dorm 包与根层包迁入 modules/admin、modules/app、modules/ai 与共享 business。原 [接口迁移计划](./docs/superpowers/plans/2026-11-25-backend-migration.md) 已归档，不再按其复制旧业务或重命名模板表。
 
-**设计与运行边界：** 按用户要求，表、App接口和交互从零设计，不以原表、原接口或字段映射为输入。新接口使用/v1/app和通用数字Result包装，表名按业务含义命名且不带项目缩写前缀。完整定义见[接口设计](./docs/design/app-backend/接口设计.md)、[数据库设计](./docs/design/app-backend/数据库设计.md)、[页面交互对照](./docs/design/app-backend/页面交互接口对照.md)。第6章已同步为新通信规范，不再保留原业务接口清单作为新设计参考。38个App接口与17表Flyway迁移已在admin-backend实现，已接通app请求、类型及页面并对隔离测试库验证，未操作现有业务库；运行与渠道边界见[App后端运行说明](./admin-backend/docs/app-api.md)。旧backend不再作为App接口来源。
+**设计与运行边界：** 按用户要求，表、App接口和交互从零设计，不以原表、原接口或字段映射为输入。新接口使用/v1/app和通用数字Result包装，表名按业务含义命名且不带项目缩写前缀。完整定义见[接口设计](./docs/design/app-backend/接口设计.md)、[数据库设计](./docs/design/app-backend/数据库设计.md)、[页面交互对照](./docs/design/app-backend/页面交互接口对照.md)。第6章已同步为新通信规范，不再保留原业务接口清单作为新设计参考。38个App接口与17张业务表已在admin-backend实现，已接通app请求、类型及页面；此前隔离测试库验证记录保留，本次两份SQL简化的验证另见交付记录，未操作现有业务库。运行与渠道边界见[App后端运行说明](./admin-backend/docs/app-api.md)。旧backend不再作为App接口来源。
 
 新接口继续采用用户端数据库会话：App安全链先匹配 `/v1/app/**`，H5、iOS、Android统一使用opaque Bearer，不签发或读取认证Cookie；模板其余 `/v1/**` 保留JWT/RBAC。此为新App路由对模板“受保护接口默认JWT”的明确例外，不放开模板系统或AI。金额整数分、ID字符串、UTC、Toast、首页骨架屏、空态、无CSRF/自动 `/me` 的既定交互保持有效。
 
@@ -53,7 +55,7 @@ dev、test、prod的`dorm.jobs.enabled`统一为true，启用订单超时处理�
 
 后端 Java 根包统一为 `com.dorm`，生产/测试目录分别为 `admin-backend/src/main/java/com/dorm`、`admin-backend/src/test/java/com/dorm`，启动类为 `DormApplication`。Maven 坐标为 `com.dorm:dorm-backend`，应用名为 `dorm-backend`，可执行 JAR 为 `dorm-backend-0.1.0-SNAPSHOT.jar`；配置扫描、异常作用域、测试与 Docker 制品路径必须同步使用这些命名。
 
-数据库初始化统一见 [admin-backend/sql/README.md](./admin-backend/sql/README.md)：完整脚本包含后管6表、App17表及3角色/25菜单按钮/角色授权；默认管理员admin及其Argon2id密码哈希直接写入基础数据，初始密码见SQL说明，导入后即可登录。手工完整导入与App Flyway迁移二选一，不能重复执行V1。后台登录仅校验哈希，新增用户也保存哈希；第三方无密码账号保持NULL。无需额外密码生成或旧账号迁移工具，不自动连接业务库。
+数据库初始化统一见 [admin-backend/sql/README.md](./admin-backend/sql/README.md)：先执行 [schema.sql](./admin-backend/sql/schema.sql) 建库和24张完整表（后管6表、App17表、经营审计1表），支付与退款表直接含 `funding_source`、`initiated_by`；再执行 [seed.sql](./admin-backend/sql/seed.sql) 导入5角色、实际页面菜单、按钮授权及App示例数据。默认管理员admin及其Argon2id密码哈希直接写入基础数据，初始登录信息见SQL说明。重跑种子只补缺失数据，保留已有密码、授权、商品资料、库存和流水，不自动给现有人员分配经营角色或恢复已撤销授权。当前后端移除Flyway依赖、配置及生产迁移目录，应用启动不建表、不改表；已有库须另行核对结构，不能把建表脚本视为自动升级工具。后台登录仅校验哈希，新增用户也保存哈希；第三方无密码账号保持NULL。不自动连接业务库。
 
 ## 2. 已确定的技术栈
 
@@ -68,20 +70,20 @@ dev、test、prod的`dorm.jobs.enabled`统一为true，启用订单超时处理�
 | 后台认证 | JWT + RBAC + Argon2id | 与用户端身份隔离；新用户哈希存储，登录仅验证哈希；默认管理员与哈希随初始化数据写入 |
 | 数据访问 | MyBatis-Plus + MySQL Connector/J | 显式 SQL 处理交易锁与复杂查询 |
 | 数据库 | MySQL 8.4 LTS + InnoDB + utf8mb4 | 设计2.5的17张业务表，库存合入规格，仅订单保留客户端提交键；phone可空且非空唯一，无项目缩写前缀；当前backend物理结构不变 |
-| 迁移 | Flyway + MySQL 支持模块 | 版本化 SQL，不依赖启动时自动改表 |
+| 数据库初始化 | 手工执行 `schema.sql`、`seed.sql` | 完整结构与基础数据分开维护，应用启动不建表或改表 |
 | 短期认证状态 | Redis | 短信发送/验证码登录限流、验证码哈希/用途/归属/消费及TTL；账号密码注册和登录不依赖Redis |
 | 短信服务 | 后端供应商适配，渠道待开通 | 仅后端发送验证码，签名/模板/凭据不下发App；适配入口已实现，实际供应商待接入 |
 | 接口文档 | springdoc-openapi | 依后端契约生成 |
 | 构建工具 | npm、Maven Wrapper | 提交锁文件，固定工具版本 |
 | 测试 | 前端类型检查、按需组件测试、Playwright；后端 JUnit、Spring Boot Test、Testcontainers | 重点覆盖认证、交易和真实数据库行为 |
 
-Spring Boot、MyBatis-Plus starter、springdoc、Flyway 等具体版本，在工程初始化时核对兼容后锁定；不使用浮动 latest 版本。uni-app 各 DCloud 依赖采用官方模板支持的匹配版本，不随意独立升级。
+Spring Boot、MyBatis-Plus starter、springdoc 等具体版本，在工程初始化时核对兼容后锁定；不使用浮动 latest 版本。uni-app 各 DCloud 依赖采用官方模板支持的匹配版本，不随意独立升级。
 
 Java 目标版本为 21。此前检测到本机默认 Java 为 17，后续构建前须确认 JAVA_HOME 和 Maven 实际使用的 JDK；不因本地环境不同而静默降低工程目标版本。
 
 ## 3. 计划中的目录结构
 
-以下列出现有目录和文件职责。app已接入admin-backend新接口；旧backend保留；admin、ai-chat为已复制模板。空目录按需保留，不批量创建占位类。
+以下列出现有目录和文件职责。app已接入admin-backend新接口；admin、ai-chat为已复制模板。空目录按需保留，不批量创建占位类。
 
 ### 3.1 根目录
 
@@ -96,7 +98,6 @@ dorm-pocket/
 ├── .gitignore                    # 忽略构建产物、依赖和本地敏感配置
 ├── .editorconfig                 # 新文件的基础格式约定
 ├── app/                          # 原 frontend，uni-app 用户端
-├── backend/                      # 旧业务后端，保留但不再供 app 调用
 ├── admin/                        # 已复制的 Vue 运营端
 ├── admin-backend/                # 模板后端已实现新 App 接口，模块规范见 3.4
 └── ai-chat/                      # 已复制的 Python AI 服务
@@ -174,69 +175,9 @@ API、状态及页面按当前功能增加文件，不提前创建空请求函�
 
 公共数据按页面用途独立加载：`shop.loadStore()`只读取店铺配置（`GET /v1/app/shop`），`shop.loadCategories()`只读取分类（`GET /v1/app/categories`），不提供捆绑两者的全局公共加载方法。首页分别请求两者，分类页只请求分类；商品详情、购物袋、拼单、我的、设置、登录/注册和订单详情按配送规则、店名、客服、协议或支付方式的实际用途读取店铺，不附带分类请求。保持页面原有进入刷新时机，不为本次拆分增加缓存或过期机制。
 
-### 3.3 backend（旧工程现状，非新后端目标规范）
+### 3.3 旧后端移除
 
-本节保留旧业务工程维护参考。admin-backend 的新目录规范统一见 3.4，不将旧包结构继续扩展为新模块。
-
-~~~text
-backend/
-├── pom.xml                       # Java 版本、依赖和 Maven 构建插件
-├── mvnw                          # Linux / macOS Maven Wrapper 入口
-├── mvnw.cmd                      # Windows Maven Wrapper 入口
-├── .mvn/wrapper/                 # Wrapper 配置及所用分发版本
-└── src/
-    ├── main/
-    │   ├── java/com/dormpocket/
-    │   │   ├── DormPocketApplication.java  # Spring Boot 应用入口
-    │   │   ├── config/           # 框架配置
-    │   │   ├── common/           # 少量跨模块异常、分页等公共约定
-    │   │   └── modules/
-    │   │       ├── auth/         # 注册、登录、会话和权限
-    │   │       ├── user/         # 用户资料、地址与账户设置
-    │   │       ├── catalog/      # 分类、商品、SKU
-    │   │       ├── inventory/    # 库存占用、扣减和调整
-    │   │       ├── groupbuy/     # 拼单、成员及共享购物袋
-    │   │       ├── order/        # 单买、合并订单及明细
-    │   │       ├── payment/      # 支付、查单和退款
-    │   │       ├── delivery/     # 配送任务
-    │   │       └── store/        # 营业、服务范围与配送规则
-    │   └── resources/
-    │       ├── application.yml                 # 应用默认配置
-    │       ├── application-local.example.yml   # 无密钥的本地配置示例
-    │       ├── db/migration/     # Flyway 迁移
-    │       └── mapper/           # 需要 XML 的显式 MyBatis SQL，按模块分目录
-    └── test/
-        ├── java/com/dormpocket/  # 对应业务模块的测试
-        └── resources/           # 测试专用配置和数据
-~~~
-
-每个业务模块按需使用 controller、service、mapper、entity、dto 子包；不在骨架阶段批量生成空类。只有确有多实现或其他需要时才拆 Service 接口和实现类，不默认生成每个 Service 的 Impl。
-
-下表 Java 路径相对于 `backend/src/main/java/com/dormpocket/`，以订单模块为例。
-
-| 路径 | 职责 | 示例 |
-|---|---|---|
-| `config/` | 应用级 Spring 配置，包含 MVC、Spring Security 装配和 MyBatis 配置。实际账号校验和会话逻辑由 `modules/auth/` 管理 | `config/SecurityConfig.java` |
-| `common/web/` | 公共 HTTP 错误与分页结构、异常响应映射，供多个模块使用 | `common/web/GlobalExceptionHandler.java`、`common/web/PageResponse.java` |
-| `common/util/` | 跨模块复用的无状态工具。Java 标准库优先，只有出现实际复用需求时才建目录 | 通用时间转换。如逻辑只为支付签名服务，则留在 `modules/payment/` |
-| `modules/order/controller/` | 接收订单 API 请求、校验输入、将业务结果映射成响应 | `OrderController.java` |
-| `modules/order/service/` | 订单业务规则、资源归属校验、状态转换和事务编排 | `OrderService.java` |
-| `modules/order/mapper/` | MyBatis Mapper 接口与持久化查询入口 | `OrderMapper.java` |
-| `modules/order/entity/` | 订单和明细的数据表映射 | `Order.java`、`OrderItem.java` |
-| `modules/order/dto/` | 对外的请求、响应模型，包含接口校验或序列化规则 | `CreateOrderRequest.java`、`OrderResponse.java` |
-| `modules/<模块>/` | 模块独有的状态、对接代码或定时任务就近放置，增长后再细分子包 | `modules/order/OrderStatus.java`、`modules/payment/PaymentGatewayClient.java` |
-
-| 路径（相对 `backend/`） | 放置内容 |
-|---|---|
-| `src/main/resources/mapper/<模块>/` | Mapper 接口对应的复杂 SQL XML，例如 `mapper/order/OrderMapper.xml`。XML namespace 对应 Java Mapper 全限定名 |
-| `src/main/resources/db/migration/` | Flyway 版本化数据库迁移。库存查询和订单查询 SQL 跟 Mapper 维护 |
-| `src/main/resources/application.yml` | 公共配置和非敏感默认值。环境凭证按第 9 节注入 |
-| `src/test/java/com/dormpocket/` | 按生产包结构组织测试，例如 `modules/order/OrderServiceTest.java` |
-| `src/test/resources/` | 测试配置和测试用数据 |
-
-调用关系为 Controller → Service → Mapper。跨模块通过对方 Service 提供的业务操作协作，例如订单服务调用库存服务预占库存，库存服务管理自己的 Mapper。订单、库存和支付规则留在所属模块，`common/` 只承载实际共享的基础能力。
-
-worker 调度代码属于后续实现：与 API 共用代码库，按 Spring Profile 隔离启动；不再建立独立 Maven 微服务。
+旧 `backend/` 工程已删除，当前 Java 后端仅维护 `admin-backend/`，目录与模块规范见 3.4。
 
 ### 3.4 admin-backend 模块结构
 
@@ -244,13 +185,13 @@ worker 调度代码属于后续实现：与 API 共用代码库，按 Spring Pro
 
 完整目录、实际类路径、文件职责、依赖、扫描与迁移对应统一见[后端模块与工程规范](./admin-backend/docs/module-architecture.md)，本节不重复维护另一份目录树。App `/v1/app/**` 继续使用数据库 Bearer；后台其余 `/v1/**` 与 AI `/v1/ai/**` 继续 JWT/RBAC，既有 JSON、204、SSE 与附件契约保持。
 
-App已直接接入新后端 `/v1/app`，旧 `backend/` 保留但不再供App调用；数据库迁移开关、环境配置及真实短信/支付接入边界见[App 后端运行说明](./admin-backend/docs/app-api.md)。结构迁移的验证范围见[验收记录](admin-backend/docs/module-architecture.md#6-编码与测试)，当前前端联调与构建说明见[App说明](./app/README.md)。
+App已直接接入新后端 `/v1/app`；数据库两份SQL初始化、环境配置及真实短信/支付接入边界见[App 后端运行说明](./admin-backend/docs/app-api.md)。代码结构迁移的历史验证范围见[验收记录](admin-backend/docs/module-architecture.md#6-编码与测试)，当前前端联调与构建说明见[App说明](./app/README.md)。
 
 ## 4. 下一次“只搭骨架”的交付边界
 
 | 可以创建 | 不在骨架任务内 |
 |---|---|
-| app、backend 和约定的基础目录 | 登录、商品、拼单、订单等业务实现 |
+| app、admin-backend 和约定的基础目录 | 登录、商品、拼单、订单等业务实现 |
 | 真实可解析的构建配置和锁文件 | 占位接口、伪造返回数据、虚构测试成功 |
 | .gitignore、.editorconfig、环境配置示例与 README | 含真实密码、令牌、支付密钥的配置 |
 | 空目录所需的 .gitkeep | 批量生成无用途的空 Java 类或 .vue 页面 |
@@ -291,7 +232,7 @@ App已直接接入新后端 `/v1/app`，旧 `backend/` 保留但不再供App调�
 
 ### 5.2 后端
 
-- 新后端模块和依赖边界按 3.4 与[模块规范](./admin-backend/docs/module-architecture.md)；3.3 仅描述旧 backend。
+- 后端模块和依赖边界按 3.4 与[模块规范](./admin-backend/docs/module-architecture.md)。
 - Controller：请求解析、输入校验、身份上下文和响应映射，不直接执行交易 SQL。
 - Service：业务规则、权限校验、状态转换和事务边界。
 - Mapper：数据库查询和写入，不决定支付或业务权限。
@@ -405,7 +346,7 @@ App参数绑定及JSON解析失败在后端控制台记录HTTP方法、路由模
 - 实际库存on_hand_quantity和已占用库存reserved_quantity合入product_variants；可售库存实时相减，不建独立库存余额表。库存操作按规格id升序锁行、同事务写stock_movements；资料编辑仅更新自身字段，不能以旧整行数据覆盖库存。
 - 每张表须在自己的字段表中完整列出所有字段，包括实际存在的主键、创建时间和更新时间，并逐项说明类型、必填/默认、中文用途和约束；不使用“含通用字段”等说明代替字段行，字段按各表实际设计列出。
 - MySQL datetime(6) 不含时区，写入和读取都按 UTC 解释；显示时转换为用户时区。
-- 迁移文件使用 V1__description.sql 等 Flyway 命名；已应用迁移不回写修改，后续变更追加新迁移。
+- 当前后端数据库仅维护 `admin-backend/sql/schema.sql` 和 `seed.sql`：前者建库及完整表结构，后者维护可重跑且保留现有数据的种子；结构或基础数据变更同步更新对应文件与设计文档。应用不自动建表或迁移，已有库的结构差异须单独核对与处理，不新增版本迁移目录或SQL生成器。
 - 数据库所有权、权限和会话撤销由后端校验；自增 ID 不能视为访问凭证。
 - SKU 库存、订单、支付和退款保存在 MySQL；Redis 不作为它们唯一的数据来源。
 - 商品数量、单价、订单快照、优惠和配送费需能逐项核对；拼单价已计入单价时，不能在订单级重复扣同一优惠。
@@ -498,10 +439,10 @@ App参数绑定及JSON解析失败在后端控制台记录HTTP方法、路由模
 ## 12. 交付顺序与当前状态
 
 1. 当前：用户端请求、字段类型、认证、自由地址、商品、拼单、报价确认、订单、支付拉起与退款交互已直接接入admin-backend的/v1/app；三端统一Bearer，无旧契约适配。运行及验证边界见 [app/README.md](./app/README.md)。
-2. 当前：backend为保留旧工程，不再由app访问；admin-backend保持38个App入口，与后管JWT和AI模块隔离。
-3. 当前：用户端app、运营端与AI模板目录已存在。设计2.7包含17张无项目缩写前缀表、38个App接口及22页交互（地址列表与表单、拼单创建/邀请/选品拆页）；三端统一Bearer，仅订单保留提交键，支付/退款按业务单号和状态处理，实存/占用合入规格，店铺全天开放，地址自由填写，支持短信登录自动注册。各表完整列字段，经营端接口暂缓。38个App接口与17表迁移已在模板后端实现，App已使用新服务。
-4. 下一步：按[运行说明](./admin-backend/docs/app-api.md)配置、检查并启用迁移；经营参数、真实短信/支付供应商与验签通知及经营侧处理入口另行接入。App已接线，真实渠道未开通时如实提示不可用；未完成实际支付及履约前不宣称可生产交易。
-5. 当前实现：admin-backend 已完成 admin/app/ai 入口模块与共享 business 的代码迁移，已同步扫描、模型、异常边界、安全接入、测试引用与工程文档；旧backend保留，数据库迁移启用方式保持；完整SQL额外包含App联调店铺、分类、商品、规格和初始库存流水。本次重构已通过 JDK21 全量测试与 JAR 打包，隔离 MySQL/Redis 回归及验证范围见[验收记录](admin-backend/docs/module-architecture.md#6-编码与测试)。
+2. 当前：旧 `backend/` 工程已删除；admin-backend保持38个App入口，与后管JWT和AI模块隔离。
+3. 当前：用户端app、运营端与AI模板目录已存在。设计2.7包含17张无项目缩写前缀业务表、38个App接口及22页交互（地址列表与表单、拼单创建/邀请/选品拆页）；三端统一Bearer，仅订单保留提交键，支付/退款按业务单号和状态处理，实存/占用合入规格，店铺全天开放，地址自由填写，支持短信登录自动注册。经营后台P0另有37接口及18页；完整初始化共24表，App已使用新服务。
+4. 下一步：按[运行说明](./admin-backend/docs/app-api.md)配置目标环境，新库依次执行 `schema.sql`、`seed.sql` 并检查结果；已有业务库另行核对，不由本次开发自动修改。正式经营参数、真实短信/支付供应商与验签通知仍待接入；未完成实际支付及履约前不宣称可生产交易。
+5. 当前实现：admin-backend 已完成 admin/app/ai 入口模块与共享 business 的代码迁移，已同步扫描、模型、异常边界、安全接入、测试引用与工程文档。当前初始化统一为两份SQL，不再使用Flyway；种子包含App联调店铺、分类、商品、规格和首次库存流水。此前代码重构的 JDK21 测试、打包及隔离 MySQL/Redis 记录见[验收记录](admin-backend/docs/module-architecture.md#6-编码与测试)，本次SQL简化验证见[开发交付记录](./docs/design/admin-backend/delivery-report.md)。
 
 ## 13. 变更记录
 
@@ -571,3 +512,6 @@ App参数绑定及JSON解析失败在后端控制台记录HTTP方法、路由模
 | 0.62 | 2026-12-10 | 按Figma222:30/222:138实现拼单选品页，复用GR02、CT01/CT02、CT04与GR05；扩展CT02至商品名/启用规格名搜索及累计销量排序，数量受库存约束；同步18页交互与接口契约 |
 | 0.63 | 2026-12-11 | 按Figma224系列改版账号设置，拆分手机号/密码/重置/关于；新增验证身份的手机号换绑和短信重置密码，共38接口22页面；四项未来功能保持静态 |
 | 0.64 | 2026-12-11 | 补齐App商品、地址、订单及退款的显式HTTP参数名，覆盖无编译器参数名的请求；增加前后端受控错误控制台诊断 |
+| 0.65 | 2026-12-14 | 新增后台管理需求规格说明书，明确首期经营者与店员的页面、权限、业务规则和验收；后台需求与开发计划互相引用 |
+| 0.66 | 2026-12-15 | 实施P0经营后台接口与页面，新增受控库存和经营交易操作、实时权限与审计、V2/V3结构及保留撤权的角色菜单；明确24表初始化和真实库升级边界 |
+| 0.67 | 2026-12-15 | 当前后端数据库统一为schema.sql建库及24表、seed.sql全部种子；移除分段/组合SQL与生成器、Flyway依赖配置和生产迁移目录；重跑保留密码、授权及商品库存，旧backend历史工程不变，未连接业务库 |

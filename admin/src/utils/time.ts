@@ -20,3 +20,16 @@ export function getTimeState() {
 	if (hours >= 18 && hours <= 24) return `晚上好 🌛`;
 	if (hours >= 0 && hours <= 6) return `凌晨好 🌛`;
 }
+
+export function utcRange(from: string, to: string) {
+	const parse = (value: string) => {
+		if (!value) return undefined;
+		const time = new Date(value);
+		if (Number.isNaN(time.getTime())) throw new Error('请选择有效的创建时间');
+		return time.toISOString();
+	};
+	const createdFrom = parse(from);
+	const createdTo = parse(to);
+	if (createdFrom && createdTo && createdFrom > createdTo) throw new Error('结束时间不能早于开始时间');
+	return { createdFrom, createdTo };
+}

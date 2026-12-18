@@ -8,6 +8,7 @@ public enum BusinessFailure {
     INVALID_CREDENTIALS,
     FORBIDDEN,
     NOT_FOUND,
+    CONFLICT,
     PRICE_CHANGED,
     OUT_OF_STOCK,
     GROUP_CHANGED,

@@ -6,19 +6,22 @@
 
 1. 先阅读根目录 [spec.md](./spec.md)，按其中的目录、技术栈、配置和验收约定开展工作。
 2. 根据任务阅读相关设计文档：
-   - 页面、功能和业务规则：[需求规格说明书](./寝口袋_需求规格说明书.md)。
+   - App 页面、功能和业务规则：[需求规格说明书](./寝口袋_需求规格说明书.md)。
+   - 后台经营页面、角色权限、交易操作和验收：[后台管理需求规格说明书](./寝口袋_后台管理需求规格说明书.md)；后台开发顺序见[后台开发总计划](./docs/superpowers/plans/2026-12-14-admin-management-plan.md)。
    - 字段、索引、迁移、库存和交易：[数据库表设计](./寝口袋_数据库表设计.md)。
    - 依赖、跨端能力、构建和部署：[技术选型方案](./寝口袋_技术选型方案.md)。
    - 在模板后端重建业务：[业务重建设计2.7](./docs/design/app-backend/README.md)，以及数据库、接口和页面交互对照；从App用例重新设计，不以原表、原接口或旧迁移计划为依据。spec第6章维护统一通信规范。
    - 模板后端工程结构：[后端模块与工程规范](./admin-backend/docs/module-architecture.md)；入口模块固定 admin/app/ai，共享领域放 business，当前代码已按此结构迁移。
+   - 经营后台：[后台需规](./寝口袋_后台管理需求规格说明书.md)、[经营接口与页面说明](./docs/design/admin-backend/README.md)；经营API为`/v1/admin`，沿用JWT/RBAC，P0实现按B0～B3验收，P1分析与真实渠道接入另行开发。
 3. 检查实际目录、已有实现、构建配置及用户未提交的修改；文档中的目标目录不等于已经存在的工程。
 4. 用户当前明确的要求优先于文档中的旧决定或暂定建议；相关约定变化时同步文档，不擅自确认仍待定的经营规则。
 
 ## 已确定的工程约定
 
 - 用户端目录固定为 `app/`：uni-app、Vue 3、TypeScript，目标为 H5、iOS 和 Android。
-- 用户端已直接访问 `admin-backend/` 的 `/v1/app`；请求、字段类型与页面以新Controller/DTO为准，不建立旧backend适配层。新后端按 `modules/admin`、`modules/app`、`modules/ai` 与共享 `business` 组织，根包为 `com.dorm`；旧backend保留但不再作为接口来源。Java 21、Spring Boot、Spring Security、MyBatis-Plus、Flyway。
+- 用户端已直接访问 `admin-backend/` 的 `/v1/app`；请求、字段类型与页面以新Controller/DTO为准，不建立旧backend适配层。新后端按 `modules/admin`、`modules/app`、`modules/ai` 与共享 `business` 组织，根包为 `com.dorm`；旧 `backend/` 工程已删除。Java 21、Spring Boot、Spring Security、MyBatis-Plus；当前后端不使用Flyway。
 - 数据库为 MySQL 8.4 LTS、InnoDB、utf8mb4；按 MySQL 语法设计类型和约束。
+- 当前后端数据库只维护 `admin-backend/sql/schema.sql`（建库及24张完整表，含审计和交易来源字段）、`seed.sql`（全部种子），执行顺序与条件见[SQL说明](./admin-backend/sql/README.md)。不增加分段SQL、组合SQL、生成器或版本迁移目录，应用启动不建表或改表。
 - 后端使用一个 Maven 工程，按业务模块组织；不主动拆微服务或建立额外工程。
 - 后端默认dev，数据库/Redis/AI等直接在admin-backend/src/main/resources/application-dev.yml、application-test.yml、application-prod.yml填写，通过profile切换，无需环境变量；三环境MySQL库名均为dorm_pocket。自动化测试的H2配置仅放src/test/resources，不打入发布JAR。
 - 入口模块内部按“模块/层/功能”，共享业务按“business/领域/层”组织；business 不依赖入口 DTO/Controller，交易规则不复制到 admin/app；common 只放技术共享能力。后续修改遵循现有模块边界，不因普通需求擅自扩大重构范围。
@@ -40,11 +43,12 @@
 - 后续明确要求搭建工程或实现功能时，按该次授权推进；不要将文档中历史的“本轮仅写文档”理解为永久禁止开发。
 - 区分“目录已创建”“配置可解析”“构建成功”和“服务已启动”，仅报告实际验证的结果。
 - 优先使用现有组件和工具，最小化变更；不批量生成无用空类、占位接口或伪造数据。
-- 工程目录为 `app/`、`admin/`、`backend/`、`admin-backend/`、`ai-chat/`；模板已复制，38个App接口与17表迁移已在admin-backend实现，app已接线；初始化SQL补充示例店铺、5分类、2商品、4规格及初始库存流水，重导只补缺失记录；真实短信/支付适配及经营端入口仍待接入。原复制迁移计划已由 [业务重建设计](./docs/design/app-backend/README.md) 取代。原根层包与 dorm 包已按[模块规范](./admin-backend/docs/module-architecture.md)迁入三端入口与共享业务；目录迁移不等于前端接线、数据库启用或渠道上线。修改副本继续遵循对应目录 AGENTS.md，新学生会话接口按根 spec 的明确例外执行。
+- 工程目录为 `app/`、`admin/`、`admin-backend/`、`ai-chat/`；38个App接口与17张业务表已在admin-backend实现，app已接线。经营后台P0的37接口与18页已按B0～B3实现，验证与启用边界见[开发交付记录](./docs/design/admin-backend/delivery-report.md)；完整初始化另含后管6表、审计表与交易来源列。初始化示例店铺、5分类、2商品、4规格及首次库存流水只作联调，重导只补缺失记录；真实短信/支付、P1分析及现有经营库结构核对另行处理。原复制迁移计划已由 [业务重建设计](./docs/design/app-backend/README.md) 取代。原根层包与 dorm 包已按[模块规范](./admin-backend/docs/module-architecture.md)迁入三端入口与共享业务；目录迁移不等于数据库启用或渠道上线。修改副本继续遵循对应目录 AGENTS.md，新学生会话接口按根 spec 的明确例外执行。
 
 ## 文件与验证
 
 - 新文件使用 UTF-8 无 BOM、LF；修改已有文件先检查并保留其编码、换行和无关修改。
+- `seed.sql` 重跑保留现有密码、角色/菜单授权、商品资料、实存/占用与历史流水，不自动给现有人员分配经营角色、不恢复已撤权项。`schema.sql` 维护完整结构，不能把重复执行建表当作已有库自动升级；本次开发不连接业务库。
 - 不提交密码、令牌、支付密钥、真实本地配置或依赖/构建产物。
 - 检查命令以实际存在的 package.json、Maven Wrapper 和 README 为准，不编造尚未建立的脚本。
 - 文档变更检查链接和一致性；代码变更执行与任务相关的构建、类型检查和有业务价值的测试。

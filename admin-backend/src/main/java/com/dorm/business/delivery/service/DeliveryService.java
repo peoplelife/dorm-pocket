@@ -25,15 +25,24 @@ public class DeliveryService {
 
     @Transactional
     public void start(long orderId, String courierName, String courierPhone) {
+        startTransition(orderId, courierName, courierPhone);
+    }
+
+    @Transactional
+    public boolean startManaged(long orderId, String courierName, String courierPhone) {
+        return startTransition(orderId, courierName, courierPhone);
+    }
+
+    private boolean startTransition(long orderId, String courierName, String courierPhone) {
         if (courierName == null
                 || courierName.isBlank()
                 || courierName.length() > 80
                 || courierPhone == null
-                || !courierPhone.matches("[0-9 +()\\-]{7,32}"))
+                || !courierPhone.trim().matches("(?=(?:[^0-9]*[0-9]){7})[0-9 +()\\-]{7,32}"))
             throw BusinessException.of(BusinessFailure.INVALID_INPUT);
         lock(orderId);
         String status = mapper.lockDelivery(orderId);
-        if ("delivering".equals(status)) return;
+        if ("delivering".equals(status)) return false;
         if (!"preparing".equals(status))
             throw BusinessException.of(BusinessFailure.INVALID_ORDER_STATE);
         if (mapper.start(
@@ -42,20 +51,31 @@ public class DeliveryService {
                         courierPhone.trim(),
                         LocalDateTime.now(ZoneOffset.UTC))
                 != 1) throw BusinessException.of(BusinessFailure.INVALID_ORDER_STATE);
+        return true;
     }
 
     @Transactional
     public void delivered(long orderId) {
+        deliveredTransition(orderId);
+    }
+
+    @Transactional
+    public boolean deliveredManaged(long orderId) {
+        return deliveredTransition(orderId);
+    }
+
+    private boolean deliveredTransition(long orderId) {
         Long group = mapper.group(orderId);
         if (group != null) mapper.lockGroup(group);
         String lifecycle = mapper.lockOrder(orderId);
         String status = mapper.lockDelivery(orderId);
-        if ("completed".equals(lifecycle) && "delivered".equals(status)) return;
+        if ("completed".equals(lifecycle) && "delivered".equals(status)) return false;
         if (!"processing".equals(lifecycle) || !"delivering".equals(status))
             throw BusinessException.of(BusinessFailure.INVALID_ORDER_STATE);
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         if (mapper.delivered(orderId, now) != 1 || orders.completeDelivery(orderId, now) != 1)
             throw BusinessException.of(BusinessFailure.INVALID_ORDER_STATE);
+        return true;
     }
 
     /** Called under the payment transaction's existing order lock. */

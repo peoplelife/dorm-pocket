@@ -12,6 +12,7 @@ import com.dorm.modules.admin.dto.user.UserUpdateRequest;
 import com.dorm.modules.admin.dto.validation.SchemaInput;
 import com.dorm.modules.admin.service.user.AdminUserExportService;
 import com.dorm.modules.admin.service.user.AdminUserService;
+import com.dorm.modules.admin.service.management.AdminSystemMutationService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -52,10 +53,13 @@ import java.time.format.DateTimeFormatter;
 public class AdminUserController {
     private final AdminUserService userService;
     private final AdminUserExportService exportService;
+    private final AdminSystemMutationService mutations;
 
-    public AdminUserController(AdminUserService userService, AdminUserExportService exportService) {
+    public AdminUserController(AdminUserService userService, AdminUserExportService exportService,
+            AdminSystemMutationService mutations) {
         this.userService = userService;
         this.exportService = exportService;
+        this.mutations = mutations;
     }
 
     @GetMapping("/me")
@@ -166,7 +170,7 @@ public class AdminUserController {
             @Valid @RequestBody UserCreateRequest request,
             @Parameter(hidden = true) @RequestAttribute(TraceIdFilter.ATTRIBUTE_NAME)
                     String traceId) {
-        return Result.ok(detail(userService.createUser(request)), "用户创建成功", traceId);
+        return Result.ok(detail(mutations.createUser(request)), "用户创建成功", traceId);
     }
 
     @GetMapping("/users/{id}")
@@ -202,7 +206,7 @@ public class AdminUserController {
             @Parameter(hidden = true) @RequestAttribute(TraceIdFilter.ATTRIBUTE_NAME)
                     String traceId) {
         return Result.ok(
-                detail(userService.updateUser(SchemaInput.positiveId(id), request)),
+                detail(mutations.updateUser(SchemaInput.positiveId(id), request)),
                 "用户信息更新成功",
                 traceId);
     }
@@ -221,7 +225,7 @@ public class AdminUserController {
                     @PathVariable
                     String id,
             @AuthenticationPrincipal AuthenticatedUser user) {
-        userService.deleteUser(SchemaInput.positiveId(id), user.id());
+        mutations.deleteUser(SchemaInput.positiveId(id), user.id());
     }
 
     private UserDetail detail(UserResponse user) {

@@ -147,8 +147,8 @@ export default defineComponent({
 					<h2>{pageSpec.title}</h2>
 					<ElButton
 						icon={Download}
+						{...{ title: '下载当前页面的示例代码（ZIP）' }}
 						disabled={props.downloadDisabled}
-						title="下载当前页面的示例代码（ZIP）"
 						onClick={() => download(buildPageExample(props.document))}
 					>
 						下载示例

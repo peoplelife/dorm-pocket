@@ -6,11 +6,15 @@ import { patchV1MenusById, postV1Menus } from '@/api';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from '@/stores/modules/auth';
 import { buildRouteMenuTree } from '@/utils/menu';
+import { usePermission } from '@/hooks/usePermission';
 export default defineComponent({
 	setup() {
+		const canCreate = usePermission('system:menu:create');
+		const canUpdate = usePermission('system:menu:update');
 		const authStore = useAuthStore();
 
 		const onEdit = async (exposes, setSubmitLoading) => {
+			if (!canUpdate.value) return;
 			try {
 				const model = exposes.editViewRef.value.getModel();
 				setSubmitLoading(true);
@@ -25,6 +29,7 @@ export default defineComponent({
 		};
 
 		const onAdd = async (exposes, setSubmitLoading) => {
+			if (!canCreate.value) return;
 			try {
 				const model = exposes.editViewRef.value.getModel();
 				setSubmitLoading(true);
@@ -61,7 +66,9 @@ export default defineComponent({
 				<div>
 					<BaseTable
 						rowKey="id"
-						tableConfig={tableSchema}
+						tableConfig={(exposes) => tableSchema(exposes, () => canUpdate.value)}
+						canAdd={canCreate.value}
+						canEdit={canUpdate.value}
 						searchSchema={searchSchema()}
 						editViewSchema={editschema(menuList.value)}
 						onEdit={onEdit}

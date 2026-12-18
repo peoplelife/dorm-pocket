@@ -99,9 +99,11 @@ class OrderMySqlTest {
         assertEquals(0, db.jdbc.queryForObject("SELECT reserved_quantity FROM product_variants WHERE id=1", Integer.class));
         var created = orders.create(1, UUID.randomUUID().toString(), request(quote), "h5");
         assertEquals("pending_payment", created.data().lifecycleStatus());
+        assertEquals("customer:1", db.jdbc.queryForObject("SELECT actor_ref FROM stock_movements WHERE kind='reserve'", String.class));
         assertEquals(0, db.jdbc.queryForObject("SELECT COUNT(*) FROM payments", Integer.class));
         assertEquals(0, db.jdbc.queryForObject("SELECT COUNT(*) FROM deliveries", Integer.class));
         orders.cancel(1, Long.parseLong(created.data().orderId()), null);
+        assertEquals("customer:1", db.jdbc.queryForObject("SELECT actor_ref FROM stock_movements WHERE kind='release'", String.class));
         assertEquals(0, db.jdbc.queryForObject("SELECT reserved_quantity FROM product_variants WHERE id=1", Integer.class));
     }
 
@@ -227,6 +229,15 @@ class OrderMySqlTest {
                                         "SELECT submission_key FROM orders", String.class))
                         .state());
         assertEquals(1, orders.page(1, "all", 1, 20).items().size());
+    }
+
+    @Test
+    void expiredOrdersKeepCustomerReservationAndSystemReleaseActors() {
+        long order = createOrder();
+        db.jdbc.update("UPDATE orders SET payment_expires_at=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 MINUTE) WHERE id=?", order);
+        orders.expire();
+        assertEquals("customer:1", db.jdbc.queryForObject("SELECT actor_ref FROM stock_movements WHERE kind='reserve'", String.class));
+        assertEquals("system:order", db.jdbc.queryForObject("SELECT actor_ref FROM stock_movements WHERE kind='release'", String.class));
     }
 
     private long createOrder() {

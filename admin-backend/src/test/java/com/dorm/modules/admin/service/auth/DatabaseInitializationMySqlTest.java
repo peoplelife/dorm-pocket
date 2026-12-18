@@ -19,14 +19,11 @@ import com.dorm.modules.admin.service.menu.AdminMenuService;
 import com.dorm.modules.admin.service.user.AdminUserService;
 import com.dorm.testsupport.MySqlTestSupport;
 
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -37,16 +34,57 @@ import java.util.concurrent.TimeUnit;
 @EnabledIfEnvironmentVariable(named = "DORM_TEST_JDBC_URL", matches = ".+")
 class DatabaseInitializationMySqlTest {
     private final Argon2PasswordEncoder encoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
+    private static final List<String> TABLES = List.of(
+            "users", "user_oauth_accounts", "roles", "menus", "user_roles", "role_menus",
+            "customers", "customer_sessions", "customer_addresses", "shop_settings", "categories",
+            "products", "product_variants", "stock_movements", "shopping_groups", "shopping_group_members",
+            "shopping_group_items", "orders", "order_items", "payments", "refund_requests",
+            "refund_transactions", "deliveries", "operation_logs");
+
+    @Test
+    void schemaOnlyCreatesAll24TablesWithoutInsertingAnyData() throws Exception {
+        try (var db = new MySqlTestSupport(false)) {
+            db.executeSqlScript("schema.sql");
+            assertThat(db.jdbc.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()", String.class))
+                    .containsExactlyInAnyOrderElementsOf(TABLES);
+            assertTablesEmpty(db);
+        }
+    }
+
+    @Test
+    void schemaIncludesTrustedPaymentSourceAndOriginalRefundInitiatorConstraints() throws Exception {
+        try (var db = new MySqlTestSupport()) {
+            db.jdbc.update("INSERT INTO customers(id,phone,nickname,status,created_at,updated_at) VALUES(1,'13800138000','来源测试','active',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            db.jdbc.update("INSERT INTO orders(id,order_no,payer_customer_id,submission_key,items_amount_cents,delivery_fee_cents,total_cents,payment_expires_at,building_name,recipient_name,recipient_phone,eta_start,eta_end,pricing_rules_snapshot,created_at,updated_at) VALUES(1,'SOURCE-TEST',1,'00000000-0000-4000-8000-000000000001',500,0,500,UTC_TIMESTAMP(6)+INTERVAL 15 MINUTE,'自由楼栋','测试','13800138000',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 30 MINUTE,JSON_OBJECT(),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            db.jdbc.update("INSERT INTO payments(id,order_id,payer_customer_id,merchant_payment_no,scene,requested_amount_cents,provider,expires_at,created_at,updated_at) VALUES(1,1,1,'SOURCE-PAYMENT','wechat_h5',500,'wechat',UTC_TIMESTAMP(6)+INTERVAL 15 MINUTE,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            assertThat(db.jdbc.queryForObject("SELECT funding_source FROM payments WHERE id=1", String.class)).isEqualTo("unverified");
+            for (String source : List.of("simulated", "real", "unverified")) {
+                assertThat(db.jdbc.update("UPDATE payments SET funding_source=? WHERE id=1", source)).isEqualTo(1);
+                assertThat(db.jdbc.queryForObject("SELECT funding_source FROM payments WHERE id=1", String.class)).isEqualTo(source);
+            }
+            assertThatThrownBy(() -> db.jdbc.update("UPDATE payments SET funding_source='unknown' WHERE id=1"))
+                    .hasRootCauseInstanceOf(java.sql.SQLException.class)
+                    .rootCause().extracting("errorCode").isEqualTo(3819);
+            assertThatThrownBy(() -> db.jdbc.update("UPDATE payments SET funding_source=NULL WHERE id=1"))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+            db.jdbc.update("INSERT INTO refund_requests(id,order_id,payment_id,requested_by_customer_id,source,reason,amount_cents,status,created_at,updated_at) VALUES(1,1,1,1,'customer','测试',500,'pending_review',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            db.jdbc.update("INSERT INTO refund_transactions(id,refund_request_id,merchant_refund_no,provider,amount_cents,created_at,updated_at) VALUES(1,1,'SOURCE-REFUND','wechat',500,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            assertThat(db.jdbc.queryForObject("SELECT initiated_by FROM refund_transactions WHERE id=1", String.class)).isEqualTo("system:legacy");
+            db.jdbc.update("UPDATE refund_transactions SET initiated_by='admin:7' WHERE id=1");
+            assertThat(db.jdbc.queryForObject("SELECT initiated_by FROM refund_transactions WHERE id=1", String.class)).isEqualTo("admin:7");
+            assertThatThrownBy(() -> db.jdbc.update("UPDATE refund_transactions SET initiated_by=NULL WHERE id=1"))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+    }
 
     @Test
     void fullImportSupportsAdminLoginPermissionsMenusAndNewHashedUsers() throws Exception {
         try (var db = new MySqlTestSupport(false)) {
-            // Replace only database selection; every schema/data statement runs unchanged.
-            script(db, sql("init.sql").replaceAll("(?m)^CREATE DATABASE[^;]+;\\s*", "")
-                    .replaceAll("(?m)^USE `dorm_pocket`;\\s*", ""));
-            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()", Integer.class)).isEqualTo(23);
+            db.executeSqlScript("schema.sql");
+            db.executeSqlScript("seed.sql");
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()", Integer.class)).isEqualTo(24);
             assertThat(db.jdbc.queryForList("SELECT code FROM roles ORDER BY sort", String.class))
-                    .containsExactly("super_admin", "admin", "user");
+                    .containsExactly("super_admin", "admin", "user", "operations_manager", "clerk");
             assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM users", Integer.class)).isEqualTo(1);
             var auth = auth(db);
             var login = new LoginRequest(" admin ", " Dorm@123456 ");
@@ -80,30 +118,83 @@ class DatabaseInitializationMySqlTest {
             assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM customers", Integer.class)).isZero();
             assertSeedCatalog(db);
             assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM user_oauth_accounts", Integer.class)).isZero();
-            script(db, sql("04_verify.sql"));
         }
     }
 
     @Test
-    void adminScriptsCanPrecedeTheUnmodifiedAppFlywayMigration() throws Exception {
-        try (var db = new MySqlTestSupport(false)) {
-            script(db, sql("01_admin_schema.sql"));
-            script(db, sql("02_admin_seed.sql"));
-            var flyway = Flyway.configure().dataSource(db.dataSource).locations("classpath:db/dorm-migration")
-                    .table("dorm_schema_history").baselineOnMigrate(true).baselineVersion("0").load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
-            assertThat(flyway.migrate().migrationsExecuted).isZero();
-            flyway.validate();
-            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()", Integer.class)).isEqualTo(24);
-            script(db, sql("03_app_seed.sql"));
+    void repeatingSeedPreservesExistingGrantsAndDoesNotResurrectRevokedPermissions() throws Exception {
+        try (var db = new MySqlTestSupport()) {
+            db.executeSqlScript("seed.sql");
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM user_roles", Integer.class)).isEqualTo(1);
+            db.jdbc.update("INSERT INTO users(id,username,status) VALUES(100,'manager-test',1),(101,'clerk-test',1)");
+            db.jdbc.update("INSERT INTO user_roles(user_id,role_id) SELECT 100,id FROM roles WHERE code='operations_manager'");
+            db.jdbc.update("INSERT INTO user_roles(user_id,role_id) SELECT 101,id FROM roles WHERE code='clerk'");
+            var permissions = new AdminPermissionService(db.mapper(UserRoleMapper.class), db.mapper(MenuMapper.class));
+            var manager = new AuthenticatedUser(100, "manager-test", List.of("operations_manager"));
+            var clerk = new AuthenticatedUser(101, "clerk-test", List.of("clerk"));
+            permissions.requirePermissions(manager, "catalog:product:create", "inventory:stock:adjust", "shop:settings:update", "system:file:manage");
+            permissions.requirePermissions(clerk, "catalog:product:read", "inventory:stock:read");
+            for (String denied : List.of("inventory:stock:adjust", "shop:settings:update", "system:file:manage", "catalog:product:update")) {
+                assertThatThrownBy(() -> permissions.requirePermissions(clerk, denied)).isInstanceOf(BizException.class);
+            }
+            assertThatThrownBy(() -> permissions.requirePermissions(manager, "system:user:create")).isInstanceOf(BizException.class);
+            db.jdbc.update("DELETE rm FROM role_menus rm JOIN roles r ON r.id=rm.role_id WHERE r.code='operations_manager' AND rm.menu_id='ops_stock_adjust'");
+            db.jdbc.update("UPDATE menus SET name='经营自定义商品菜单' WHERE menu_id='ops_products'");
+            db.jdbc.update("UPDATE roles SET name='经营自定义角色',status=0 WHERE code='user'");
+            var assignments = db.jdbc.queryForList("SELECT * FROM role_menus ORDER BY id");
+            var roles = db.jdbc.queryForList("SELECT * FROM roles ORDER BY id");
+            db.executeSqlScript("seed.sql");
+            assertThatThrownBy(() -> permissions.requirePermissions(manager, "inventory:stock:adjust")).isInstanceOf(BizException.class);
+            assertThat(db.jdbc.queryForObject("SELECT name FROM menus WHERE menu_id='ops_products'", String.class)).isEqualTo("经营自定义商品菜单");
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM user_roles", Integer.class)).isEqualTo(3);
+            assertThat(db.jdbc.queryForList("SELECT * FROM role_menus ORDER BY id")).isEqualTo(assignments);
+            assertThat(db.jdbc.queryForList("SELECT * FROM roles ORDER BY id")).isEqualTo(roles);
+        }
+    }
+
+    @Test
+    void firstSeedPreservesAPreexistingDisabledOrdinaryRoleAndPasswordlessAccount() throws Exception {
+        try (var db = new MySqlTestSupport()) {
+            db.jdbc.update("INSERT INTO roles(name,code,description,status,sort) VALUES('自定义普通角色','user','保留说明',0,9)");
+            db.jdbc.update("INSERT INTO users(username,password,nickname,status) VALUES('github_account',NULL,'GitHub账号',1)");
+            var role = db.jdbc.queryForMap("SELECT * FROM roles WHERE code='user'");
+            var account = db.jdbc.queryForMap("SELECT * FROM users WHERE username='github_account'");
+            db.executeSqlScript("seed.sql");
+            db.executeSqlScript("seed.sql");
+            assertThat(db.jdbc.queryForMap("SELECT * FROM roles WHERE code='user'")).isEqualTo(role);
+            assertThat(db.jdbc.queryForMap("SELECT * FROM users WHERE username='github_account'")).isEqualTo(account);
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM role_menus rm JOIN roles r ON r.id=rm.role_id WHERE r.code='user'", Integer.class)).isZero();
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM user_roles ur JOIN users u ON u.id=ur.user_id WHERE u.username='github_account'", Integer.class)).isZero();
+            assertThat(db.jdbc.queryForObject("SELECT password FROM users WHERE username='github_account'", String.class)).isNull();
+            assertThatThrownBy(() -> auth(db).login("github_account", "null"))
+                    .isInstanceOf(BizException.class).hasFieldOrPropertyWithValue("error", BusinessError.INVALID_CREDENTIALS);
+        }
+    }
+
+    @Test
+    void repeatingSeedRestoresMissingCatalogAndMenuRowsWithoutTouchingOtherStock() throws Exception {
+        try (var db = new MySqlTestSupport()) {
+            db.executeSqlScript("seed.sql");
+            var otherStock = db.jdbc.queryForList("SELECT * FROM product_variants WHERE id<>30004 ORDER BY id");
+            var otherMovements = db.jdbc.queryForList("SELECT * FROM stock_movements WHERE variant_id<>30004 ORDER BY id");
+            db.jdbc.update("DELETE FROM stock_movements WHERE variant_id=30004");
+            db.jdbc.update("DELETE FROM product_variants WHERE id=30004");
+            db.jdbc.update("DELETE FROM categories WHERE id=10005");
+            db.jdbc.update("DELETE FROM menus WHERE menu_id='ops_log_read'");
+            db.executeSqlScript("seed.sql");
+            db.executeSqlScript("seed.sql");
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM menus WHERE menu_id='ops_log_read'", Integer.class)).isEqualTo(1);
+            assertThat(db.jdbc.queryForList("SELECT * FROM product_variants WHERE id<>30004 ORDER BY id")).isEqualTo(otherStock);
+            assertThat(db.jdbc.queryForList("SELECT * FROM stock_movements WHERE variant_id<>30004 ORDER BY id")).isEqualTo(otherMovements);
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM stock_movements WHERE variant_id=30004", Integer.class)).isEqualTo(1);
             assertSeedCatalog(db);
         }
     }
 
     @Test
-    void repeatedAppSeedPreservesOperatingEditsAndReservedInventory() throws Exception {
+    void repeatedSeedPreservesOperatingEditsAndReservedInventory() throws Exception {
         try (var db = new MySqlTestSupport()) {
-            script(db, sql("03_app_seed.sql"));
+            db.executeSqlScript("seed.sql");
             long variantId = db.jdbc.queryForObject("SELECT MIN(id) FROM product_variants", Long.class);
             db.jdbc.update("UPDATE shop_settings SET name='经营修改',delivery_fee_cents=321,group_max_members=8,updated_at='2026-11-01 00:00:00' WHERE id=1");
             db.jdbc.update("UPDATE categories SET name='经营分类',enabled=0,sort_order=99 WHERE id=(SELECT category_id FROM products WHERE id=(SELECT product_id FROM product_variants WHERE id=?))", variantId);
@@ -120,8 +211,8 @@ class DatabaseInitializationMySqlTest {
             });
             var tables = List.of("shop_settings", "categories", "products", "product_variants", "stock_movements");
             var before = tables.stream().map(table -> db.jdbc.queryForList("SELECT * FROM " + table + " ORDER BY id")).toList();
-            script(db, sql("03_app_seed.sql"));
-            script(db, sql("03_app_seed.sql"));
+            db.executeSqlScript("seed.sql");
+            db.executeSqlScript("seed.sql");
             for (int i = 0; i < tables.size(); i++) {
                 assertThat(db.jdbc.queryForList("SELECT * FROM " + tables.get(i) + " ORDER BY id")).isEqualTo(before.get(i));
             }
@@ -130,54 +221,60 @@ class DatabaseInitializationMySqlTest {
     }
 
     @Test
-    void concurrentAppSeedImportsDoNotDuplicateInitialStock() throws Exception {
+    void concurrentSeedImportsDoNotDuplicateAccountsPermissionsOrInitialStock() throws Exception {
         try (var db = new MySqlTestSupport(); var pool = Executors.newFixedThreadPool(2)) {
             var start = new CountDownLatch(1);
             var futures = List.of(1, 2).stream().map(i -> pool.submit(() -> {
                 start.await();
-                script(db, sql("03_app_seed.sql"));
+                db.executeSqlScript("seed.sql");
                 return true;
             })).toList();
             start.countDown();
             for (var future : futures) assertThat(future.get(20, TimeUnit.SECONDS)).isTrue();
             assertSeedCatalog(db);
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM users", Integer.class)).isEqualTo(1);
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM roles", Integer.class)).isEqualTo(5);
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM user_roles", Integer.class)).isEqualTo(1);
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM role_menus rm JOIN roles r ON r.id=rm.role_id JOIN menus m ON m.menu_id=rm.menu_id WHERE r.code='clerk' AND m.buttonPermission IN ('orders:read','delivery:start','delivery:complete')", Integer.class)).isEqualTo(3);
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM role_menus rm JOIN roles r ON r.id=rm.role_id JOIN menus m ON m.menu_id=rm.menu_id WHERE r.code='operations_manager' AND m.buttonPermission IN ('inventory:stock:adjust','finance:payment:read')", Integer.class)).isEqualTo(2);
             assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM stock_movements", Integer.class))
                     .isEqualTo(db.jdbc.queryForObject("SELECT COUNT(*) FROM product_variants", Integer.class));
         }
     }
 
     @Test
-    void failedInitialLedgerWriteRollsBackTheWholeAppSeed() throws Exception {
+    void failedInitialLedgerWriteRollsBackAccountsPermissionsAndTheWholeCatalog() throws Exception {
         try (var db = new MySqlTestSupport()) {
             db.jdbc.execute("CREATE TRIGGER reject_seed_ledger BEFORE INSERT ON stock_movements FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test ledger failure'");
-            assertThatThrownBy(() -> script(db, sql("03_app_seed.sql")))
+            assertThatThrownBy(() -> db.executeSqlScript("seed.sql"))
                     .isInstanceOf(Exception.class).hasStackTraceContaining("test ledger failure");
-            for (String table : List.of("shop_settings", "categories", "products", "product_variants", "stock_movements")) {
-                assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isZero();
-            }
+            assertTablesEmpty(db);
         }
     }
 
     @Test
     void repeatingSeedDoesNotResetAnExistingAdministratorsPassword() throws Exception {
-        try (var db = new MySqlTestSupport(false)) {
-            script(db, sql("01_admin_schema.sql"));
-            script(db, sql("02_admin_seed.sql"));
+        try (var db = new MySqlTestSupport()) {
+            db.executeSqlScript("seed.sql");
             String changedHash = encoder.encode("changed-admin-password");
             db.jdbc.update("UPDATE users SET password=? WHERE username='admin'", changedHash);
-            assertThatThrownBy(() -> script(db, sql("02_admin_seed.sql"))).isInstanceOf(Exception.class);
+            var grants = db.jdbc.queryForList("SELECT * FROM role_menus ORDER BY id");
+            db.executeSqlScript("seed.sql");
             assertThat(db.jdbc.queryForObject("SELECT password FROM users WHERE username='admin'", String.class)).isEqualTo(changedHash);
             assertThat(auth(db).login("admin", "changed-admin-password").token()).isNotBlank();
             assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM users", Integer.class)).isEqualTo(1);
-            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM role_menus", Integer.class)).isEqualTo(54);
+            assertThat(db.jdbc.queryForList("SELECT * FROM role_menus ORDER BY id")).isEqualTo(grants);
+            db.jdbc.update("DELETE FROM user_roles WHERE user_id=(SELECT id FROM users WHERE username='admin')");
+            db.executeSqlScript("seed.sql");
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM user_roles", Integer.class)).isZero();
+            assertThat(db.jdbc.queryForObject("SELECT password FROM users WHERE username='admin'", String.class)).isEqualTo(changedHash);
         }
     }
 
     @Test
     void adminRelationshipsAndOAuthIdentitiesEnforceUniqueness() throws Exception {
-        try (var db = new MySqlTestSupport(false)) {
-            script(db, sql("01_admin_schema.sql"));
-            script(db, sql("02_admin_seed.sql"));
+        try (var db = new MySqlTestSupport()) {
+            db.executeSqlScript("seed.sql");
             assertThatThrownBy(() -> db.jdbc.update("INSERT INTO user_roles(user_id,role_id) SELECT user_id,role_id FROM user_roles LIMIT 1"))
                     .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
             assertThatThrownBy(() -> db.jdbc.update("INSERT INTO role_menus(role_id,menu_id) VALUES(999999,'2')"))
@@ -223,13 +320,9 @@ class DatabaseInitializationMySqlTest {
         assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM product_variants v JOIN stock_movements s ON s.id=(SELECT MAX(last.id) FROM stock_movements last WHERE last.variant_id=v.id) WHERE v.on_hand_quantity<>s.on_hand_after OR v.reserved_quantity<>s.reserved_after", Integer.class)).isZero();
     }
 
-    private String sql(String file) throws Exception {
-        return Files.readString(Path.of("sql", file));
-    }
-
-    private void script(MySqlTestSupport db, String sql) throws Exception {
-        try (var connection = db.dataSource.getConnection()) {
-            ScriptUtils.executeSqlScript(connection, new ByteArrayResource(sql.getBytes(StandardCharsets.UTF_8)));
+    private void assertTablesEmpty(MySqlTestSupport db) {
+        for (String table : TABLES) {
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isZero();
         }
     }
 

@@ -1,6 +1,6 @@
 # 寝口袋 App 后端运行说明
 
-实现依据：[业务设计2.7](../../docs/design/app-backend/README.md)。当前代码已按[模块规范](module-architecture.md)迁入 `com.dorm.modules.app` HTTP入口及 `com.dorm.business` 共享领域，与 modules/admin、modules/ai 分开，仍为模板内单个 Maven 工程。原根层包及 modules/dorm 生产代码已迁移；运行参数、数据库脚本和渠道接入边界保持。
+实现依据：[业务设计2.7](../../docs/design/app-backend/README.md)。当前代码已按[模块规范](module-architecture.md)迁入 `com.dorm.modules.app` HTTP入口及 `com.dorm.business` 共享领域，与 modules/admin、modules/ai 分开，仍为模板内单个 Maven 工程。原根层包及 modules/dorm 生产代码已迁移；当前数据库使用两份手工SQL初始化，渠道接入边界保持。
 
 ## 实现范围
 
@@ -37,7 +37,6 @@ H5、iOS、Android均使用 `Authorization: Bearer <sessionToken>`。令牌为�
 | `app.jwt.secret` | 后台JWT签名配置；prod需填写至少32个UTF-8字节，与App数据库会话无关 |
 | `app.auth.github.*` | GitHub登录开关及应用/回调配置；默认关闭 |
 | `dorm.app.allowed-origins` / `public-url` | 实际H5跨域来源及公开分享地址；同源代理无需配置跨域来源 |
-| `spring.flyway.enabled` | 默认false；核对数据库后按初始化路线启用 |
 | `dorm.jobs.enabled` | dev/test/prod均为true，启用订单超时关单，每轮完成后间隔30秒扫描 |
 | `dorm.payment.reconciliation-enabled` | 默认false；真实渠道接入后按需开启后台对账 |
 | `server.port` | 默认3000 |
@@ -59,7 +58,7 @@ mvn -ntp spring-boot:run '-Dspring-boot.run.profiles=test'
 java -jar target/dorm-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=prod
 ```
 
-IDEA直接运行DormApplication默认dev；Active profiles填test或prod即可切换，无需在Environment variables中填写连接配置。启动时不会因为未设置AI_RAG_SERVICE_TOKEN而失败；真正调用AI前仍需在选中YAML填写有效服务凭证。prod中的后台JWT配置继续使用现有校验。开启任务前先完成迁移；开关关闭时不会自动清理超时订单或推进支付/退款。
+IDEA直接运行DormApplication默认dev；Active profiles填test或prod即可切换，无需在Environment variables中填写连接配置。启动时不会因为未设置AI_RAG_SERVICE_TOKEN而失败；真正调用AI前仍需在选中YAML填写有效服务凭证。prod中的后台JWT配置继续使用现有校验。开启任务前先完成数据库结构核对与初始化；开关关闭时不会自动清理超时订单或推进支付/退款。
 
 认证配置类为 `business/account/config/AuthProperties.java`，参数仍位于 `dorm.app.auth.*`：会话默认30天，短信5分钟、最多5次错误、重发冷却60秒，手机号每小时10次、来源每小时20次、全局每小时1000次，验证码登录的手机号/来源每分钟20次。通过Spring Boot配置覆盖，无需修改业务代码。App账号密码注册和登录不执行Redis限流，客户和会话使用MySQL，Redis不可用不阻断这两个接口；短信发送和验证码登录仍依赖Redis。密码使用Argon2id；本地弱密码拒绝列表不是外部泄露密码数据库。
 
@@ -75,15 +74,13 @@ IDEA直接运行DormApplication默认dev；Active profiles填test或prod即可�
 
 ## 首次建表
 
-迁移脚本：[V1__app_business.sql](../src/main/resources/db/dorm-migration/V1__app_business.sql)。包含17张表、字段说明、索引、外键和CHECK约束；不创建数据库、不提供默认商品/账户、不改模板系统表。
+数据库仅维护两份SQL，执行条件与命令见[数据库初始化说明](../sql/README.md)：
 
-完整23表及后管角色/菜单/权限、App联调示例目录与入库流水SQL见[数据库初始化说明](../sql/README.md)。若已手工导入完整init.sql，则保持迁移关闭，不再直接执行下述V1。选择Flyway管理App表时按以下步骤：
+1. 在明确的目标MySQL实例执行 [schema.sql](../sql/schema.sql)，创建 `dorm_pocket` 及24张完整表：后管6表、[App17表](../../docs/design/app-backend/数据库设计.md)、经营审计1表。支付和退款表直接含 `funding_source`、`initiated_by`，字段、索引、外键和CHECK约束在同一建表源中维护。
+2. 执行 [seed.sql](../sql/seed.sql)，导入默认管理员哈希、角色、菜单、按钮权限、角色授权及App联调示例数据。种子重跑仅补缺失数据，保留已有密码、授权、商品资料、实存/占用与历史流水，不自动分配现有人员的经营角色或恢复已撤权项。
+3. 填写所选环境YAML并核对结构后启动。当前工程不使用Flyway依赖、配置或生产迁移目录；应用启动不建表或改表。已有表须单独核对结构差异，重复建表不是自动升级，不由本次开发修改现有业务库。
 
-1. 在明确的目标实例创建 `dorm_pocket`，并核对[17张表清单](../../docs/design/app-backend/数据库设计.md)。若任一业务表已存在，先核实归属和数据迁移方案，不覆盖旧表。
-2. 在所选环境YAML填写连接，首次运行将 `spring.flyway.enabled` 设为 `true`。Flyway使用独立 `dorm_schema_history`；允许在已有模板系统表的库中从版本0开始登记，再应用业务V1，已有同名表会失败。
-3. 默认迁移开关仍为false；采用Flyway持续管理App表时可显式保持true。后续新增字段提交新版本迁移，不修改已应用的V1。
-
-App V1只建表；迁移成功后可单独执行[03_app_seed.sql](../sql/03_app_seed.sql)，完整init.sql已包含它。该脚本提供联调用店铺参数、5分类、2商品/4规格及同事务首次入库流水，图片来自App随包静态资源。重导仅补缺失ID，保留经营修改、实存与占用、历史流水；不创建客户或交易数据。示例配送费、拼单参数、价格和库存不代表正式经营规则，上线前须核实替换并填写有效协议/隐私政策。没有店铺配置时仍拒绝；基础配置有效时，默认微信、可选支付宝，报价、创建待付款订单与付款沿用统一渠道流程。当前占位渠道返回password授权参数，六位数字通过PY03确认，不发生真实扣款；后续替换PaymentGateway接入官方渠道。经营配置与真实库存维护仍按领域规则完成，当前没有经营端维护入口。
+`seed.sql` 提供联调用店铺参数、5分类、2商品/4规格及同事务首次入库流水，图片来自App随包静态资源，不创建客户或交易数据。示例配送费、拼单参数、价格和库存不代表正式经营规则，上线前须核实替换并填写有效协议/隐私政策。没有店铺配置时仍拒绝；基础配置有效时，默认微信、可选支付宝，报价、创建待付款订单与付款沿用统一渠道流程。当前占位渠道返回password授权参数，六位数字通过PY03确认，不发生真实扣款；后续替换PaymentGateway接入官方渠道。经营配置与库存维护入口见[经营后台说明](../../docs/design/admin-backend/README.md)，仍按共享领域规则处理。
 
 ## Apifox与接口文档
 
@@ -100,13 +97,15 @@ Swagger UI：`http://localhost:3000/docs`，选择 `app` 分组。App分组说�
 - 短信：实现并注册 `business/account/client` 中的 [SmsSender](../src/main/java/com/dorm/business/account/client/SmsSender.java) 后发送；默认不注册，发送接口返回50302。验证码保存在Redis，绑定用途、手机号和客户上下文，并原子消费。
 - 支付：默认`PlaceholderPaymentGateway`承接微信/支付宝渠道占位，H5为wechat_h5/alipay_wap，iOS/Android为wechat_app/alipay_app。订单创建、支付创建/复用、授权、确认及履约使用同一流程；当前launch.type=password，PY03 POST /v1/app/payments/{paymentId}/confirm提交password，六位数字格式验证后由占位渠道返回确认结果，不调用真实渠道、不扣钱、不保存或记录密码。单号LOCAL_P、流水LOCAL_区分本地开发记录，不修改表结构；历史开发记录可继续按原ID付款或关单。PaymentService只依赖PaymentGateway的授权、确认及关单能力；切换方式只有在原渠道明确允许本地关单时才能关闭原未决单。接入真实[PaymentGateway](../src/main/java/com/dorm/business/payment/gateway/PaymentGateway.java)后返回官方SDK或redirect参数，站内password确认默认不可用；必须完成签约、验签、金额/商户核验、查单与退款，不以客户端SDK回调宣称付款成功。
 - 回调：没有把客户端“已支付”当作收款依据，也没有添加未设计的公开渠道通知路由。真实渠道接入时必须补充签名核验后的通知入口，调用内部查单核验流程，处理包括已关渠道单在内的迟到收款；当前后台轮询只查未决支付，不足以替代通知。
-- 退款：App只提交人工审核申请；`business/refund/service` 中的 [RefundService.review](../src/main/java/com/dorm/business/refund/service/RefundService.java)、`business/delivery/service` 中的 [DeliveryService](../src/main/java/com/dorm/business/delivery/service/DeliveryService.java) 配送开始/送达等为内部领域入口，未开放经营HTTP接口。审批与实际履约操作需要后续经营端接入。已送达事实不会因退款清空，退款不自动回补库存。
+- 退款：App只提交人工审核申请；`business/refund/service` 中的 [RefundService.review](../src/main/java/com/dorm/business/refund/service/RefundService.java)、`business/delivery/service` 中的 [DeliveryService](../src/main/java/com/dorm/business/delivery/service/DeliveryService.java) 配送开始/送达等为共享领域入口，经营HTTP入口已由 `/v1/admin` 接入。已送达事实不会因退款清空，退款不自动回补库存；真实渠道仍需另行验收。
 
 内部交易协作已按领域写入职责收拢：PaymentService 通过 GroupLifecycleService、OrderLifecycleService、SystemRefundService 及 DeliveryService.prepare 推进团、订单、异常收款退款和配送；RefundService 通过 DeliveryService.statusForRefund/stopForRefund 与 OrderLifecycleService.closeAfterRefund 协作，配送送达也经 OrderLifecycleService.completeDelivery 更新订单。这些生命周期操作以 MANDATORY 加入原调用方事务，保留既有锁序和 SQL 条件；不增加 App/经营端 HTTP 入口或渠道能力。完整职责与库存状态字段边界见[模块规范](module-architecture.md)。
 
-以上完成供应商接入和经营流程前，不能把本轮结果视为已具备真实交易上线条件。测试中的渠道替身只存在于 `src/test`。
+完成供应商接入及实际经营流程验收前，不能把代码交付视为已具备真实交易上线条件。测试中的渠道替身只存在于 `src/test`。
 
 ## 验证
+
+以下为验证入口及此前实际记录；2026-12-15两份SQL简化的独立验证结果见[交付记录](../../docs/design/admin-backend/delivery-report.md)，不沿用历史通过数量作为本次结果。
 
 ```powershell
 mvn -ntp test
