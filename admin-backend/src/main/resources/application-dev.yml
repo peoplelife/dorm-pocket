@@ -7,7 +7,7 @@ spring:
   datasource:
     url: "jdbc:mysql://127.0.0.1:3306/dorm_pocket?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
     username: root
-    password: "" # 在这里填写本环境的 MySQL 密码；无密码时保留空字符串。
+    password: "123456" # 在这里填写本环境的 MySQL 密码；无密码时保留空字符串。
   data:
     redis:
       host: 127.0.0.1
@@ -20,7 +20,7 @@ app:
     secret: "" # 后台 JWT 签名配置；生产需填写至少 32 个 UTF-8 字节。
   ai-rag:
     base-url: http://127.0.0.1:8000
-    service-token: "" # 使用 AI 时填写与 Python RAG_SERVICE_TOKEN 相同的值。
+    service-token: "13" # 使用 AI 时填写与 Python RAG_SERVICE_TOKEN 相同的值。
   auth:
     github:
       enabled: false
