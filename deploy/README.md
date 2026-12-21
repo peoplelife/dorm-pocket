@@ -2,7 +2,7 @@
 
 本目录配置用于一台 Linux 服务器：后台管理前端 `admin`、用户端 H5 `app`、Java API `api`、MySQL 8.4 `mysql` 和 Redis `redis`，共五个服务。默认发布后台的 8081 和 App H5 的 8082 端口，其他服务通过 Compose 内部网络连接。本配置不构建 iOS 或 Android 安装包。当前暂不部署 AI，`ai-chat/` 的源码、Dockerfile 和 .dockerignore 均保留。
 
-镜像由 GitHub Actions 构建并上传到 GHCR，服务器只下载和运行镜像。因此服务器只需上传本 `deploy/` 目录的运行文件，不需要 `admin/`、`app/`、`admin-backend/` 源码或构建用 Dockerfile；首次初始化 MySQL 时另行临时上传原有两份 SQL。
+镜像由 GitHub Actions 构建并上传到 GHCR，服务器只下载和运行镜像。因此服务器只需上传本 `deploy/` 目录的运行文件，不需要 `admin/`、`app/`、`admin-backend/` 源码或构建用 Dockerfile；首次初始化 MySQL 使用的 `schema.sql`、`seed.sql` 已包含在本目录。
 
 ## 文件职责
 
@@ -15,11 +15,13 @@
 | .env.example                    | 部署参数示例                                          |
 | .env                            | 实际镜像版本和密码，手工填写                          |
 | application-prod.yml            | Java 生产配置，手工填写                               |
+| schema.sql                      | 首次建库和完整表结构的上传副本                        |
+| seed.sql                        | 基础数据和示例数据的上传副本                          |
 | ../.github/workflows/deploy.yml | 自动检查、构建镜像、发布到服务器                      |
 
 App H5 镜像使用 `./app` 作为构建上下文、`./app/Dockerfile` 作为构建文件，执行 `npm run build:h5:prod`，将 `dist/build/h5` 放入 Nginx 静态目录。各模块的 Dockerfile 和 .dockerignore 均放在对应模块根目录，仅用于构建，服务器运行时不需要它们。
 
-构建文件跟随各自模块维护，`deploy/` 集中维护 Compose、Nginx 和服务器运行参数。本地从仓库根目录构建 App H5 时执行 `docker build -f app/Dockerfile -t dorm-pocket/app ./app`，构建上下文仍为 `app/`，与后管、Java 后端和 AI 模块的目录组织方式一致。
+构建文件跟随各自模块维护，`deploy/` 集中维护 Compose、Nginx 和服务器运行参数，并包含初始化 SQL 的上传副本。本地从仓库根目录构建 App H5 时执行 `docker build -f app/Dockerfile -t dorm-pocket/app ./app`，构建上下文仍为 `app/`，与后管、Java 后端和 AI 模块的目录组织方式一致。
 
 需要 Docker Engine 和 Docker Compose v2.20+。以下运行命令均在服务器上传后的 `deploy/` 目录、Linux 终端执行。当前生产数据如已存在，应先核对原服务器部署，不能直接用本配置替换原数据库。
 
@@ -32,6 +34,8 @@ deploy/
 ├── .env
 ├── .env.example
 ├── application-prod.yml
+├── schema.sql
+├── seed.sql
 └── README.md
 ```
 
@@ -76,16 +80,16 @@ docker compose --env-file .env -f compose.yaml pull
 docker compose --env-file .env -f compose.yaml up -d --wait mysql redis
 ```
 
-首次初始化时，把本地现有的 `admin-backend/sql/schema.sql`、`admin-backend/sql/seed.sql` 分别临时上传到服务器的 `/tmp/schema.sql`、`/tmp/seed.sql`。不需要上传后端源码，也不在 `deploy/` 下新增或维护 SQL 副本。仅对准备好的新业务库，手工按顺序导入结构和种子：
+首次初始化使用本目录的 `schema.sql`、`seed.sql`。两份文件的维护源仍为 `admin-backend/sql/`，本目录只保存随运行文件上传的副本，不独立修改；源文件更新后，重新复制到本目录再上传。仅对准备好的新业务库，手工先导入结构，再导入种子：
 
 ```bash
 docker compose --env-file .env -f compose.yaml exec -T mysql \
   sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --default-character-set=utf8mb4' \
-  < /tmp/schema.sql
+  < ./schema.sql
 
 docker compose --env-file .env -f compose.yaml exec -T mysql \
   sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --default-character-set=utf8mb4' \
-  < /tmp/seed.sql
+  < ./seed.sql
 ```
 
 已有库按 [SQL 说明](../admin-backend/sql/README.md) 单独核对，`schema.sql` 不承担升级现有表的功能。Compose、应用启动和流水线都不自动导入这两份 SQL。
