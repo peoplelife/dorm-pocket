@@ -1,8 +1,8 @@
 # Docker 与 GitHub Actions 部署
 
-本目录配置用于一台 Linux 服务器：后台管理前端、Java API、Python AI，以及 MySQL 8.4、PostgreSQL 17（pgvector）、Redis。默认只发布前端的 8080 端口，其他服务通过 Compose 内部网络连接。本配置不构建用户端 H5、iOS 或 Android 安装包。
+本目录配置用于一台 Linux 服务器：后台管理前端、Java API、MySQL 8.4 和 Redis，共四个服务。默认只发布前端的 8080 端口，其他服务通过 Compose 内部网络连接。本配置不构建用户端 H5、iOS 或 Android 安装包。当前暂不部署 AI，保留 `ai-chat/` 业务源码。
 
-镜像由 GitHub Actions 构建并上传到 GHCR，服务器只下载和运行镜像。因此服务器只需上传本 `deploy/` 目录，不需要 `admin/`、`admin-backend/`、`ai-chat/` 源码或各模块的 Dockerfile；首次初始化 MySQL 时另行临时上传原有两份 SQL。
+镜像由 GitHub Actions 构建并上传到 GHCR，服务器只下载和运行镜像。因此服务器只需上传本 `deploy/` 目录，不需要 `admin/`、`admin-backend/` 源码或各模块的 Dockerfile；首次初始化 MySQL 时另行临时上传原有两份 SQL。
 
 ## 文件职责
 
@@ -13,7 +13,7 @@
 | compose.yaml                    | 配置服务、镜像、网络、端口和持久卷     |
 | nginx.conf                      | 后台静态页面、API 代理、公开文件和 SSE |
 | .env.example                    | 部署参数示例                           |
-| .env                            | 实际镜像版本、密码和 AI 参数，手工填写 |
+| .env                            | 实际镜像版本和密码，手工填写           |
 | application-prod.yml            | Java 生产配置，手工填写                |
 | ../.github/workflows/deploy.yml | 自动检查、构建镜像、发布到服务器       |
 
@@ -33,7 +33,7 @@ deploy/
 
 本地已准备 `.env` 和 `application-prod.yml`，密码等字段留空，尚不能直接启动。两份实际配置被 Git 忽略；上传目录时需要包含它们，不能只依赖 Git 拉取。
 
-编辑 `.env`：`IMAGE_PREFIX` 使用 `ghcr.io/peoplelife/dorm-pocket`，`IMAGE_TAG` 填写已经成功发布镜像对应的完整 Git 提交 SHA。三个镜像必须都存在该标签；不能填写未发布的提交或沿用本机构建标签。再分别填写四个数据库/Redis 密码和 `RAG_SERVICE_TOKEN`，并填写需要使用的模型凭证。密码可分别用 `openssl rand -hex 24` 生成；PostgreSQL 和 Redis 密码会进入连接 URL，因此这里使用十六进制字符串。
+编辑 `.env`：`IMAGE_PREFIX` 使用 `ghcr.io/peoplelife/dorm-pocket`，`IMAGE_TAG` 填写已经成功发布镜像对应的完整 Git 提交 SHA。两个镜像必须都存在该标签；不能填写未发布的提交或沿用本机构建标签。再分别填写 `MYSQL_ROOT_PASSWORD`、`MYSQL_PASSWORD`、`REDIS_PASSWORD`。密码可分别用 `openssl rand -hex 24` 生成。
 
 编辑 `application-prod.yml`，填写或核对以下值：
 
@@ -46,15 +46,15 @@ deploy/
 | spring.data.redis.port     | 6379                                                                                                                                    |
 | spring.data.redis.password | 与 .env 的 REDIS_PASSWORD 一致                                                                                                          |
 | app.jwt.secret             | 独立生成至少 32 个 UTF-8 字节的签名密钥，例如 openssl rand -hex 32                                                                      |
-| app.ai-rag.base-url        | http://ai:8000                                                                                                                          |
-| app.ai-rag.service-token   | 与 .env 的 RAG_SERVICE_TOKEN 一致                                                                                                       |
 | dorm.app.public-url        | 实际的用户端 H5 分享地址；未部署 H5 时留空                                                                                              |
 
-容器里的 `127.0.0.1` 指容器自身，所以数据库和 AI 地址要改成上表的服务名。Java 运行时明确选择 `prod`，读取挂载的 YAML；不需要把数据库配置改为环境变量。生产 YAML 和 `.env` 保存在服务器，不写入发布镜像或 Git。
+Java 中现有 AI 客户端仍需 `app.ai-rag.base-url`、`app.ai-rag.service-token` 两个空字符串占位，当前无需填写或启动 AI；AI 功能本次不可用。
+
+容器里的 `127.0.0.1` 指容器自身，所以数据库和 Redis 地址要改成上表的服务名。Java 运行时明确选择 `prod`，读取挂载的 YAML；不需要把数据库配置改为环境变量。生产 YAML 和 `.env` 保存在服务器，不写入发布镜像或 Git。
 
 ## 首次拉取镜像和初始化
 
-先让 GitHub Actions 构建并发布三个镜像。推送 `master` 会自动检查和构建镜像，但不会部署；也可在 Actions 的 Run workflow 中手动运行，保持“申请生产部署”未勾选。首次手动运行前，工作流文件需要已进入仓库默认分支。取得三个镜像对应的提交 SHA 后，再执行本节初始化步骤。
+先让 GitHub Actions 构建并发布两个镜像。推送 `master` 会自动检查和构建镜像，但不会部署；也可在 Actions 的 Run workflow 中手动运行，保持“申请生产部署”未勾选。首次手动运行前，工作流文件需要已进入仓库默认分支。取得两个镜像对应的提交 SHA 后，再执行本节初始化步骤。
 
 服务器预先登录 GitHub Container Registry，以便拉取仓库的私有镜像：
 
@@ -64,11 +64,11 @@ docker login ghcr.io -u 你的GitHub用户名
 
 交互输入具有 `read:packages` 权限的 GitHub Personal Access Token。不要把令牌写到命令参数或提交进仓库。
 
-在服务器进入上传的 `deploy/` 目录，拉取镜像并启动三个基础服务，不执行源码构建：
+在服务器进入上传的 `deploy/` 目录，拉取镜像并启动两个基础服务，不执行源码构建：
 
 ```bash
 docker compose --env-file .env -f compose.yaml pull
-docker compose --env-file .env -f compose.yaml up -d --wait mysql postgres redis
+docker compose --env-file .env -f compose.yaml up -d --wait mysql redis
 ```
 
 首次初始化时，把本地现有的 `admin-backend/sql/schema.sql`、`admin-backend/sql/seed.sql` 分别临时上传到服务器的 `/tmp/schema.sql`、`/tmp/seed.sql`。不需要上传后端源码，也不在 `deploy/` 下新增或维护 SQL 副本。仅对准备好的新业务库，手工按顺序导入结构和种子：
@@ -85,10 +85,9 @@ docker compose --env-file .env -f compose.yaml exec -T mysql \
 
 已有库按 [SQL 说明](../admin-backend/sql/README.md) 单独核对，`schema.sql` 不承担升级现有表的功能。Compose、应用启动和流水线都不自动导入这两份 SQL。
 
-AI 的迁移文件已经包含在镜像中，直接使用镜像初始化 AI 数据库，再启动全部服务：
+初始化完成后，启动全部服务：
 
 ```bash
-docker compose --env-file .env -f compose.yaml run --rm --no-deps ai alembic upgrade head
 docker compose --env-file .env -f compose.yaml up -d --no-build --wait --wait-timeout 180
 docker compose --env-file .env -f compose.yaml ps
 curl --fail http://127.0.0.1:8080/healthz
@@ -96,9 +95,9 @@ curl --fail http://127.0.0.1:8080/healthz
 
 浏览器访问 `http://服务器地址:8080`。如修改了 `HTTP_PORT`，同步修改访问端口。对外的 HTTPS 域名使用服务器现有网关或 Nginx 终止 TLS，并转发到该端口；本配置不附带域名或证书。
 
-`/api/v1/...` 转发为 Java 的 `/v1/...`；`/public/...` 转发公开上传文件；AI 经 Java 入口调用，不直接发布到公网。根健康检查只表示进程可访问，不证明真实支付、短信或 AI 供应商已接通。
+`/api/v1/...` 转发为 Java 的 `/v1/...`；`/public/...` 转发公开上传文件。根健康检查只表示进程可访问，不证明真实支付或短信供应商已接通。
 
-MySQL、PostgreSQL、Redis、上传文件和知识库原文件使用独立命名卷。更新容器保留数据；不要通过 `docker compose down -v` 更新服务。数据库及私有文档备份需要另外安排。
+MySQL、Redis 和上传文件使用独立命名卷。更新容器保留数据；不要通过 `docker compose down -v` 更新服务。数据库及上传文件备份需要另外安排。
 
 ## 接入 GitHub Actions
 
@@ -132,10 +131,10 @@ Required reviewers 的可用性取决于仓库可见性和 GitHub 套餐。若�
 
 发布时，在 Actions → Build and deploy → Run workflow 选择要发布的分支，勾选申请生产部署。构建成功后，已配置的审批人在该次运行的 Review deployments 中批准，部署任务才会取得环境凭证并连接服务器。审批未通过前，镜像可以已经构建完成，服务器继续运行原版本。
 
-当前开发分支的普通推送不会触发工作流。流水线先检查 Compose 配置和前端类型，再构建三个 Linux amd64 镜像；ARM 服务器需先调整构建平台。
+当前开发分支的普通推送不会触发工作流。流水线先检查 Compose 配置和前端类型，再构建两个 Linux amd64 镜像；ARM 服务器需先调整构建平台。
 
-流水线用 `GITHUB_TOKEN` 向 GHCR 发布镜像，不需要另设写入令牌。本仓库的三个镜像分别为 `ghcr.io/peoplelife/dorm-pocket/admin`、`ghcr.io/peoplelife/dorm-pocket/api`、`ghcr.io/peoplelife/dorm-pocket/ai`，标签是本次完整 Git 提交 SHA，名称统一小写。
+流水线用 `GITHUB_TOKEN` 向 GHCR 发布镜像，不需要另设写入令牌。本仓库的两个镜像分别为 `ghcr.io/peoplelife/dorm-pocket/admin`、`ghcr.io/peoplelife/dorm-pocket/api`，标签是本次完整 Git 提交 SHA，名称统一小写。
 
-服务器拉取该 SHA 的三个镜像并执行 `up --wait`。成功后仅把 `.env` 中 `IMAGE_PREFIX`、`IMAGE_TAG` 更新为已发布版本，后续手动 Compose 命令继续使用同一版本。数据库镜像与持久卷沿用现有服务。
+服务器拉取该 SHA 的 `admin`、`api` 两个镜像并执行 `up --wait`。成功后仅把 `.env` 中 `IMAGE_PREFIX`、`IMAGE_TAG` 更新为已发布版本，后续手动 Compose 命令继续使用同一版本。数据库镜像与持久卷沿用现有服务。
 
-有 AI 数据库变更时，应先按对应版本的迁移说明手工执行 Alembic；流水线不自动修改业务库或 AI 数据库结构。更新部署配置不表示实际服务器已经上线。
+流水线不自动修改业务库结构。更新部署配置不表示实际服务器已经上线。

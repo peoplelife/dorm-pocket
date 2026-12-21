@@ -35,9 +35,7 @@ jobs:
           IMAGE_TAG: compose-check
           MYSQL_ROOT_PASSWORD: compose-check
           MYSQL_PASSWORD: compose-check
-          POSTGRES_PASSWORD: compose-check
           REDIS_PASSWORD: compose-check
-          RAG_SERVICE_TOKEN: compose-check
         run: docker compose --env-file deploy/.env.example -f deploy/compose.yaml config --quiet
       - uses: pnpm/action-setup@v4
         with:
@@ -65,8 +63,6 @@ jobs:
             context: ./admin
           - service: api
             context: ./admin-backend
-          - service: ai
-            context: ./ai-chat
     steps:
       - uses: actions/checkout@v4
       # GHCR 的镜像名称必须使用小写，提交 SHA 对应本次构建版本。
@@ -86,7 +82,6 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
-          build-contexts: ${{ matrix.service == 'ai' && 'template-docs=./admin/docs' || '' }}
           platforms: linux/amd64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.image.outputs.prefix }}/${{ matrix.service }}:${{ github.sha }}
@@ -154,7 +149,7 @@ jobs:
           export IMAGE_PREFIX="$2"
           export IMAGE_TAG="$3"
           # .env、外部 Java 配置和数据卷保留在服务器，数据库结构由人工初始化。
-          docker compose --env-file .env -f compose.yaml pull admin api ai
+          docker compose --env-file .env -f compose.yaml pull admin api
           docker compose --env-file .env -f compose.yaml up -d --no-build --wait --wait-timeout 180
           # 发布成功后只记录镜像版本，方便下一次手动操作使用同一版本。
           sed -i \

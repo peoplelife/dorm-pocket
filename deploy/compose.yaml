@@ -31,40 +31,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  ai:
-    image: ${IMAGE_PREFIX:?请填写 IMAGE_PREFIX}/ai:${IMAGE_TAG:?请填写已发布镜像的提交SHA}
-    environment:
-      APP_ENV: production
-      DEBUG: 'false'
-      DATABASE_URL: postgresql+asyncpg://ai:${POSTGRES_PASSWORD:?请填写 POSTGRES_PASSWORD}@postgres:5432/ai_chat
-      REDIS_URL: redis://:${REDIS_PASSWORD:?请填写 REDIS_PASSWORD}@redis:6379/1
-      RAG_SERVICE_TOKEN: ${RAG_SERVICE_TOKEN:?请填写 RAG_SERVICE_TOKEN}
-      RAG_DOCUMENT_ROOT: /data/rag-documents
-      DEFAULT_LLM_PROVIDER: ${DEFAULT_LLM_PROVIDER:-deepseek}
-      DEFAULT_MODEL: ${DEFAULT_MODEL:-deepseek-chat}
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
-      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
-      QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
-      RAG_EMBEDDING_BASE_URL: ${RAG_EMBEDDING_BASE_URL:-https://api.siliconflow.cn/v1}
-      RAG_EMBEDDING_API_KEY: ${RAG_EMBEDDING_API_KEY:-}
-      RAG_EMBEDDING_MODEL: ${RAG_EMBEDDING_MODEL:-BAAI/bge-m3}
-      RAG_RERANK_ENABLED: ${RAG_RERANK_ENABLED:-false}
-      RAG_RERANK_BASE_URL: ${RAG_RERANK_BASE_URL:-https://api.siliconflow.cn/v1}
-      RAG_RERANK_API_KEY: ${RAG_RERANK_API_KEY:-}
-      RAG_RERANK_MODEL: ${RAG_RERANK_MODEL:-BAAI/bge-reranker-v2-m3}
-    volumes:
-      - rag-documents:/data/rag-documents
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    restart: unless-stopped
-
-  # 数据库只创建空库，不自动执行项目 SQL 或 Alembic 迁移。
+  # 数据库只创建空库，不自动执行项目 SQL。
   mysql:
     image: mysql:8.4
     environment:
@@ -87,21 +54,6 @@ services:
       retries: 12
     restart: unless-stopped
 
-  postgres:
-    image: pgvector/pgvector:pg17
-    environment:
-      POSTGRES_DB: ai_chat
-      POSTGRES_USER: ai
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请填写 POSTGRES_PASSWORD}
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-    healthcheck:
-      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
-      interval: 10s
-      timeout: 5s
-      retries: 12
-    restart: unless-stopped
-
   redis:
     image: redis:7.4-alpine
     environment:
@@ -119,7 +71,5 @@ services:
 # 命名卷在容器替换后保留数据；备份仍需另外安排。
 volumes:
   mysql-data:
-  postgres-data:
   redis-data:
   uploads:
-  rag-documents:
