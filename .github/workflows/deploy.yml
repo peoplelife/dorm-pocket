@@ -63,6 +63,8 @@ jobs:
             context: ./admin
           - service: api
             context: ./admin-backend
+          - service: ai
+            context: ./ai-chat
     steps:
       - uses: actions/checkout@v4
       # GHCR 的镜像名称必须使用小写，提交 SHA 对应本次构建版本。
@@ -82,6 +84,7 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
+          build-contexts: ${{ matrix.service == 'ai' && 'template-docs=./admin/docs' || '' }}
           platforms: linux/amd64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.image.outputs.prefix }}/${{ matrix.service }}:${{ github.sha }}

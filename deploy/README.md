@@ -1,6 +1,6 @@
 # Docker 与 GitHub Actions 部署
 
-本目录配置用于一台 Linux 服务器：后台管理前端、Java API、MySQL 8.4 和 Redis，共四个服务。默认只发布前端的 8080 端口，其他服务通过 Compose 内部网络连接。本配置不构建用户端 H5、iOS 或 Android 安装包。当前暂不部署 AI，保留 `ai-chat/` 业务源码。
+本目录配置用于一台 Linux 服务器：后台管理前端、Java API、MySQL 8.4 和 Redis，共四个服务。默认只发布前端的 8080 端口，其他服务通过 Compose 内部网络连接。本配置不构建用户端 H5、iOS 或 Android 安装包。当前暂不部署 AI，`ai-chat/` 的源码、Dockerfile 和 .dockerignore 均保留。
 
 镜像由 GitHub Actions 构建并上传到 GHCR，服务器只下载和运行镜像。因此服务器只需上传本 `deploy/` 目录，不需要 `admin/`、`admin-backend/` 源码或各模块的 Dockerfile；首次初始化 MySQL 时另行临时上传原有两份 SQL。
 
@@ -54,7 +54,7 @@ Java 中现有 AI 客户端仍需 `app.ai-rag.base-url`、`app.ai-rag.service-to
 
 ## 首次拉取镜像和初始化
 
-先让 GitHub Actions 构建并发布两个镜像。推送 `master` 会自动检查和构建镜像，但不会部署；也可在 Actions 的 Run workflow 中手动运行，保持“申请生产部署”未勾选。首次手动运行前，工作流文件需要已进入仓库默认分支。取得两个镜像对应的提交 SHA 后，再执行本节初始化步骤。
+先让 GitHub Actions 构建并发布镜像；流水线保留 `admin`、`api`、`ai` 三个镜像的构建，本次部署只使用 `admin`、`api`。推送 `master` 会自动检查和构建镜像，但不会部署；也可在 Actions 的 Run workflow 中手动运行，保持“申请生产部署”未勾选。首次手动运行前，工作流文件需要已进入仓库默认分支。取得 `admin`、`api` 两个镜像对应的提交 SHA 后，再执行本节初始化步骤。
 
 服务器预先登录 GitHub Container Registry，以便拉取仓库的私有镜像：
 
@@ -131,9 +131,9 @@ Required reviewers 的可用性取决于仓库可见性和 GitHub 套餐。若�
 
 发布时，在 Actions → Build and deploy → Run workflow 选择要发布的分支，勾选申请生产部署。构建成功后，已配置的审批人在该次运行的 Review deployments 中批准，部署任务才会取得环境凭证并连接服务器。审批未通过前，镜像可以已经构建完成，服务器继续运行原版本。
 
-当前开发分支的普通推送不会触发工作流。流水线先检查 Compose 配置和前端类型，再构建两个 Linux amd64 镜像；ARM 服务器需先调整构建平台。
+当前开发分支的普通推送不会触发工作流。流水线先检查 Compose 配置和前端类型，再构建三个 Linux amd64 镜像；ARM 服务器需先调整构建平台。
 
-流水线用 `GITHUB_TOKEN` 向 GHCR 发布镜像，不需要另设写入令牌。本仓库的两个镜像分别为 `ghcr.io/peoplelife/dorm-pocket/admin`、`ghcr.io/peoplelife/dorm-pocket/api`，标签是本次完整 Git 提交 SHA，名称统一小写。
+流水线用 `GITHUB_TOKEN` 向 GHCR 发布镜像，不需要另设写入令牌。本仓库的三个镜像分别为 `ghcr.io/peoplelife/dorm-pocket/admin`、`ghcr.io/peoplelife/dorm-pocket/api`、`ghcr.io/peoplelife/dorm-pocket/ai`，标签是本次完整 Git 提交 SHA，名称统一小写。AI 镜像本次仅构建和发布，不在本 Compose 中运行。
 
 服务器拉取该 SHA 的 `admin`、`api` 两个镜像并执行 `up --wait`。成功后仅把 `.env` 中 `IMAGE_PREFIX`、`IMAGE_TAG` 更新为已发布版本，后续手动 Compose 命令继续使用同一版本。数据库镜像与持久卷沿用现有服务。
 
