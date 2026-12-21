@@ -1,0 +1,43 @@
+import { createUuid } from '@/utils/uuid';
+import type { Row } from './types';
+
+const sampleRows: Row[] = __ROWS__;
+const filters: { key: string; type: string }[] = __FILTERS__;
+const formKeys: string[] = __FORM_KEYS__;
+const paginationEnabled = __PAGINATION_ENABLED__;
+const defaultPageSize = __PAGE_SIZE__;
+
+export const createMockApi = () => {
+	let rows = sampleRows.map((row) => ({ ...row }));
+	return {
+		list: async (params: Record<string, unknown>) => {
+			const matched = rows.filter((row) =>
+				filters.every(({ key, type }) => {
+					const value = params[key];
+					if (value === undefined || value === null || value === '') return true;
+					if (type === 'input')
+						return String(row[key] ?? '')
+							.toLocaleLowerCase()
+							.includes(String(value).trim().toLocaleLowerCase());
+					return String(row[key]) === String(value);
+				})
+			);
+			if (!paginationEnabled) return { list: matched, total: matched.length };
+			const size = Math.max(1, Number(params.__previewPageSize) || defaultPageSize);
+			const start = (Math.max(1, Number(params.__previewPage) || 1) - 1) * size;
+			return { list: matched.slice(start, start + size), total: matched.length };
+		},
+		save: async (model: Record<string, string | number | null>) => {
+			const row: Row = { id: String(model.id || createUuid()) };
+			formKeys.forEach((key) => {
+				row[key] = model[key] ?? null;
+			});
+			const index = rows.findIndex((item) => item.id === row.id);
+			if (index < 0) rows.unshift(row);
+			else rows.splice(index, 1, row);
+		},
+		remove: async (id: string) => {
+			rows = rows.filter((row) => row.id !== id);
+		}
+	};
+};

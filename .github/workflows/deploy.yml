@@ -1,0 +1,167 @@
+name: Build and deploy
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 构建完成后申请生产部署（需 production 环境审批）
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check-admin:
+    name: Check configuration and admin types
+    runs-on: ubuntu-latest
+    env:
+      HUSKY: '0'
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v4
+      # 只解析配置，不连接服务器或启动容器；这些值仅用于语法检查。
+      - name: Check Compose configuration
+        working-directory: .
+        env:
+          IMAGE_PREFIX: ghcr.io/compose-check/project
+          IMAGE_TAG: compose-check
+          MYSQL_ROOT_PASSWORD: compose-check
+          MYSQL_PASSWORD: compose-check
+        run: docker compose --env-file deploy/.env.example -f deploy/compose.yaml config --quiet
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.7.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: admin/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+
+  build-images:
+    name: Build ${{ matrix.service }} image
+    needs: check-admin
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: admin
+            context: ./admin
+            file: ./admin/Dockerfile
+          - service: app
+            context: ./app
+            file: ./app/Dockerfile
+          - service: api
+            context: ./admin-backend
+            file: ./admin-backend/Dockerfile
+          - service: ai
+            context: ./ai-chat
+            file: ./ai-chat/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      # GHCR 的镜像名称必须使用小写，提交 SHA 对应本次构建版本。
+      - name: Set image name
+        id: image
+        shell: bash
+        run: echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # PR 只验证构建，不上传镜像，也不会连接服务器。
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          build-contexts: ${{ matrix.service == 'ai' && 'template-docs=./admin/docs' || '' }}
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.image.outputs.prefix }}/${{ matrix.service }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  deploy:
+    name: Deploy to server
+    needs: build-images
+    # 推送只构建；手动申请发布后，再由 production 环境的审批规则放行。
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    # 同一台服务器的发布按顺序执行，避免两次更新同时操作容器。
+    concurrency:
+      group: dorm-pocket-production
+      cancel-in-progress: false
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare SSH authentication
+        shell: bash
+        run: |
+          install -m 700 -d "$RUNNER_TEMP/deploy-ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$RUNNER_TEMP/deploy-ssh/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/deploy-ssh/known_hosts"
+          chmod 600 "$RUNNER_TEMP/deploy-ssh/key" "$RUNNER_TEMP/deploy-ssh/known_hosts"
+      - name: Upload deployment configuration
+        shell: bash
+        run: |
+          ssh_options=(
+            -i "$RUNNER_TEMP/deploy-ssh/key"
+            -o "UserKnownHostsFile=$RUNNER_TEMP/deploy-ssh/known_hosts"
+            -o StrictHostKeyChecking=yes
+            -o BatchMode=yes
+          )
+          printf -v create_directory 'mkdir -p -- %q' "$DEPLOY_PATH"
+          ssh "${ssh_options[@]}" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "$create_directory"
+          scp "${ssh_options[@]}" -P "$SSH_PORT" \
+            deploy/compose.yaml deploy/nginx.conf "$SSH_USER@$SSH_HOST:$DEPLOY_PATH/"
+      - name: Update application containers
+        shell: bash
+        run: |
+          ssh_options=(
+            -i "$RUNNER_TEMP/deploy-ssh/key"
+            -o "UserKnownHostsFile=$RUNNER_TEMP/deploy-ssh/known_hosts"
+            -o StrictHostKeyChecking=yes
+            -o BatchMode=yes
+          )
+          image_prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf -v remote_command 'bash -s -- %q %q %q' "$DEPLOY_PATH" "$image_prefix" "$GITHUB_SHA"
+          ssh "${ssh_options[@]}" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "$remote_command" <<'REMOTE'
+          set -euo pipefail
+          cd -- "$1"
+          export IMAGE_PREFIX="$2"
+          export IMAGE_TAG="$3"
+          # .env、外部 Java 配置和数据卷保留在服务器，数据库结构由人工初始化。
+          docker compose --env-file .env -f compose.yaml pull admin app api
+          docker compose --env-file .env -f compose.yaml up -d --no-build --wait --wait-timeout 180
+          # 发布成功后只记录镜像版本，方便下一次手动操作使用同一版本。
+          sed -i \
+            -e "s|^IMAGE_PREFIX=.*|IMAGE_PREFIX=$IMAGE_PREFIX|" \
+            -e "s|^IMAGE_TAG=.*|IMAGE_TAG=$IMAGE_TAG|" .env
+          REMOTE

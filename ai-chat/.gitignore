@@ -1,0 +1,26 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Local secrets and environment overrides
+.env
+
+# Runtime files and local tooling (template root rules).
+.env.*
+!.env.example
+!.env.*.example
+data/
+__pycache__/
+.ruff_cache/
+.pytest_cache/
+.superpowers/
+.idea/
+.vscode/
+*.log

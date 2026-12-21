@@ -1,0 +1,79 @@
+{
+  "pages": [
+    {
+      "path": "pages/home/index"
+    },
+    {
+      "path": "pages/product/index"
+    },
+    {
+      "path": "pages/category/index"
+    },
+    {
+      "path": "pages/cart/index"
+    },
+    {
+      "path": "pages/group/index"
+    },
+    {
+      "path": "pages/group/detail"
+    },
+    {
+      "path": "pages/group/snacks"
+    },
+    {
+      "path": "pages/group/create"
+    },
+    {
+      "path": "pages/group/invite"
+    },
+    {
+      "path": "pages/checkout/index"
+    },
+    {
+      "path": "pages/order/index"
+    },
+    {
+      "path": "pages/profile/index"
+    },
+    {
+      "path": "pages/auth/login"
+    },
+    {
+      "path": "pages/auth/register"
+    },
+    {
+      "path": "pages/address/index"
+    },
+    {
+      "path": "pages/address/edit"
+    },
+    {
+      "path": "pages/settings/index"
+    },
+    {
+      "path": "pages/settings/phone"
+    },
+    {
+      "path": "pages/settings/password"
+    },
+    {
+      "path": "pages/settings/reset-password"
+    },
+    {
+      "path": "pages/settings/about"
+    },
+    {
+      "path": "pages/order/detail"
+    }
+  ],
+  "globalStyle": {
+    "navigationStyle": "custom",
+    "navigationBarTitleText": "寝口袋",
+    "navigationBarBackgroundColor": "#F7F8F2",
+    "backgroundColor": "#F7F8F2",
+    "app-plus": {
+      "titleNView": false
+    }
+  }
+}

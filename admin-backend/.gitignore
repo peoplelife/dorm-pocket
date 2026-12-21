@@ -1,0 +1,14 @@
+target/
+.env
+.env.*
+public/
+*.log
+.idea/
+*.iml
+.vscode/
+target/
+
+# Keep credentials and local tooling out of version control.
+!.env.example
+!.env.*.example
+.superpowers/

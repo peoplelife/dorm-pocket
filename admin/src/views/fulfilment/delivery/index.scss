@@ -1,0 +1,25 @@
+.delivery-contact {
+	margin: 0;
+}
+.delivery-contact > div {
+	display: grid;
+	grid-template-columns: 72px minmax(0, 1fr);
+	gap: 8px;
+	margin: 8px 0;
+	line-height: 1.6;
+}
+.delivery-contact dt {
+	color: var(--el-text-color-secondary);
+}
+.delivery-contact dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.delivery-pick-list p {
+	margin: 8px 0;
+	line-height: 1.6;
+}
+.delivery-pick-list b {
+	white-space: nowrap;
+	color: #275c40;
+}

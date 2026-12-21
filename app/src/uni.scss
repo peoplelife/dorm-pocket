@@ -1,0 +1,20 @@
+@use "@/styles/tokens.scss" as uniTheme;
+
+$uni-color-primary: uniTheme.$color-primary;
+$uni-color-success: uniTheme.$color-success;
+$uni-color-warning: uniTheme.$color-warning;
+$uni-color-error: uniTheme.$color-error;
+
+$uni-text-color: uniTheme.$color-text;
+$uni-text-color-inverse: uniTheme.$color-text-on-primary;
+$uni-text-color-grey: uniTheme.$color-text-secondary;
+$uni-text-color-placeholder: uniTheme.$color-text-secondary;
+$uni-text-color-disable: uniTheme.$color-icon-muted;
+
+$uni-bg-color: uniTheme.$color-surface;
+$uni-bg-color-grey: uniTheme.$color-background;
+$uni-bg-color-hover: uniTheme.$color-surface-muted;
+$uni-border-color: uniTheme.$color-border;
+
+$uni-font-size-sm: uniTheme.$font-size-caption;
+$uni-font-size-base: uniTheme.$font-size-body;

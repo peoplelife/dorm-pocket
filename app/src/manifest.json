@@ -1,0 +1,74 @@
+{
+    "name" : "寝口袋",
+    "appid" : "__UNI__750E3F0",
+    "description" : "寝口袋用户端",
+    "versionName" : "0.1.0",
+    "versionCode" : 100,
+    "vueVersion" : "3",
+    "transformPx" : false,
+    "uniStatistics" : {
+        "enable" : false
+    },
+    "h5" : {
+        "title" : "寝口袋"
+    },
+    "app-plus" : {
+        "usingComponents" : true,
+        "splashscreen" : {
+            "alwaysShowBeforeRender" : true,
+            "autoclose" : true,
+            "waiting" : false
+        },
+        "distribute" : {
+            "ios" : {
+                "dSYMs" : false
+            },
+            "icons" : {
+                "android" : {
+                    "mdpi" : "src/static/brand/icons/icon-48.png",
+                    "hdpi" : "src/static/brand/icons/icon-72.png",
+                    "xhdpi" : "src/static/brand/icons/icon-96.png",
+                    "xxhdpi" : "src/static/brand/icons/icon-144.png",
+                    "xxxhdpi" : "src/static/brand/icons/icon-192.png"
+                },
+                "ios" : {
+                    "appstore" : "src/static/brand/app-icon-1024.png",
+                    "iphone" : {
+                        "app@2x" : "src/static/brand/icons/icon-120.png",
+                        "app@3x" : "src/static/brand/icons/icon-180.png",
+                        "spotlight@2x" : "src/static/brand/icons/icon-80.png",
+                        "spotlight@3x" : "src/static/brand/icons/icon-120.png",
+                        "settings@2x" : "src/static/brand/icons/icon-58.png",
+                        "settings@3x" : "src/static/brand/icons/icon-87.png",
+                        "notification@2x" : "src/static/brand/icons/icon-40.png",
+                        "notification@3x" : "src/static/brand/icons/icon-60.png"
+                    },
+                    "ipad" : {
+                        "app" : "src/static/brand/icons/icon-76.png",
+                        "app@2x" : "src/static/brand/icons/icon-152.png",
+                        "proapp@2x" : "src/static/brand/icons/icon-167.png",
+                        "spotlight" : "src/static/brand/icons/icon-40.png",
+                        "spotlight@2x" : "src/static/brand/icons/icon-80.png",
+                        "settings" : "src/static/brand/icons/icon-29.png",
+                        "settings@2x" : "src/static/brand/icons/icon-58.png",
+                        "notification" : "src/static/brand/icons/icon-20.png",
+                        "notification@2x" : "src/static/brand/icons/icon-40.png"
+                    }
+                }
+            },
+            "splashscreen" : {
+                "androidStyle" : "default",
+                "android" : {
+                    "hdpi" : "src/static/brand/splash/android-hdpi.png",
+                    "xhdpi" : "src/static/brand/splash/android-xhdpi.png",
+                    "xxhdpi" : "src/static/brand/splash/android-xxhdpi.png"
+                },
+                "androidNavigationBarColor" : "#F7F8F2",
+                "iosStyle" : "storyboard",
+                "ios" : {
+                    "storyboard" : "src/static/brand/splash/ios-launch.zip"
+                }
+            }
+        }
+    }
+}

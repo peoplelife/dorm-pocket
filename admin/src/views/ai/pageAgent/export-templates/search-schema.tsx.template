@@ -1,0 +1,5 @@
+import type { TSearchSchema } from '@/components/base/BaseTable';
+
+export const searchSchema = (): TSearchSchema => {
+	return __SEARCH_SCHEMA__;
+};
