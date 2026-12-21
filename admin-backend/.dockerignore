@@ -1,9 +1,21 @@
-.git
+# 本机编译产物和上传文件
+target/
+public/
+
+# 本地环境文件
 .env
 .env.*
-target
-public
+!.env.example
+!.env.*.example
+
+# 环境凭证仅由服务器挂载，不发送到镜像构建上下文
+/src/main/resources/application-dev.yml
+/src/main/resources/application-test.yml
+/src/main/resources/application-prod.yml
+
+# 版本控制、编辑器和日志
+.git/
+.idea/
+.vscode/
+*.iml
 *.log
-.idea
-.vscode
-docs

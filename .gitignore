@@ -25,3 +25,7 @@ test-results/
 .ruff_cache/
 /.superpowers/
 /output/
+
+# Server deployment credentials and mounted application configuration
+/deploy/.env
+/deploy/application-prod.yml

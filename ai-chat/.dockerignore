@@ -1,14 +1,19 @@
-.git
+# 本机虚拟环境和 Python 缓存
+.venv/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# 本地环境文件和运行数据
 .env
 .env.*
-.venv
-**/__pycache__
-**/*.pyc
-.ruff_cache
-.superpowers
-data
-tests
-docs
+!.env.example
+!.env.*.example
+data/
+
+# 版本控制、编辑器和日志
+.git/
+.idea/
+.vscode/
 *.log
-.idea
-.vscode

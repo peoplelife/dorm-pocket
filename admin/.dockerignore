@@ -1,12 +1,16 @@
-.git
-.env
-.env.*
-node_modules
-dist
-html
-coverage
+# 本机依赖、构建产物和测试报告
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# 本地环境覆盖；保留构建所需的公共 .env 配置
+.env.local
+.env.*.local
+
+# 版本控制、编辑器和日志
+.git/
+.idea/
+.vscode/
 *.log
-.idea
-.vscode
-docs
-tests
