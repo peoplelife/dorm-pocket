@@ -118,7 +118,7 @@ function send<T>(path: string, options: RequestOptions): Promise<T> {
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const origin = typeof getCurrentPages === 'function' ? getCurrentPages().at(-1) : undefined
+  const origin = typeof getCurrentPages === 'function' ? getCurrentPages().slice(-1)[0] : undefined
   try { return await executeRequest<T>(path, options) }
   catch (error) {
     if (config.mode !== 'production') {
@@ -134,7 +134,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       })
     }
     const expected = error instanceof ApiError && typeof error.code === 'number' && options.expectedErrorCodes?.includes(error.code)
-    const hidden = origin && getCurrentPages().at(-1) !== origin
+    const hidden = origin && getCurrentPages().slice(-1)[0] !== origin
     if (expected || hidden) {
       if (error instanceof Error) handledErrors.add(error)
     } else showError(error)

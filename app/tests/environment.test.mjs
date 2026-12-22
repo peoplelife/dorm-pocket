@@ -31,3 +31,27 @@ test('native client type follows actual iOS/Android system information without b
     await request('/shop'); platform = 'android'; await request('/shop')
   `], { cwd: new URL('../', import.meta.url), encoding: 'utf8' })
 })
+
+test('native requests load data and report errors with the array methods available in the Android APK engine', () => {
+  execFileSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e', `
+    import assert from 'node:assert/strict'
+    globalThis.__DORM_CONFIG__ = { mode: 'production', platform: 'app', isWeb: false, apiBaseUrl: 'http://native.example.com/v1/app' }
+    // 云打包 APK 使用 V8 8.4，尚不支持 Array.prototype.at。
+    delete Array.prototype.at
+    const page = { route: 'pages/home/index' }
+    globalThis.getCurrentPages = () => [page]
+    const data = { items: [], page: 1, pageSize: 6, total: 0 }
+    let toast = ''
+    let calls = 0
+    globalThis.uni = { getSystemInfoSync: () => ({ platform: 'android' }), showLoading() {}, hideLoading() {}, showToast(options) { toast = options.title }, request(options) {
+      ++calls
+      options.success({ statusCode: 200, data: { code: 0, success: true, message: '成功', data, traceId: 'native', timestamp: new Date().toISOString(), details: null }, header: {} })
+    } }
+    const { getProducts } = await import('./src/api/catalog.ts')
+    assert.deepEqual(await getProducts({ page: 1, pageSize: 6 }), data)
+    assert.equal(calls, 1)
+    globalThis.uni.request = options => options.success({ statusCode: 400, data: { code: 40001, success: false, message: '请求参数不正确', data: null, traceId: 'native-error', timestamp: new Date().toISOString(), details: null }, header: {} })
+    await assert.rejects(getProducts(), error => error.code === 40001)
+    assert.equal(toast, '请求参数不正确')
+  `], { cwd: new URL('../', import.meta.url), encoding: 'utf8' })
+})

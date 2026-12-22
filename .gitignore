@@ -29,3 +29,6 @@ test-results/
 # Server deployment credentials and mounted application configuration
 /deploy/.env
 /deploy/application-prod.yml
+
+# Local deployment archive
+/deploy.zip

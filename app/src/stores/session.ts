@@ -6,7 +6,7 @@ import { readSession, writeSession, removeSession } from '../platform/session-st
 import type { BindPhoneRequest, ChangePhoneRequest, ChangePasswordRequest, Customer, LoginResponse, RegisterRequest, ResetPasswordRequest, SmsLoginRequest } from '@/types/api/auth'
 
 function currentPageUrl() {
-  const page = getCurrentPages().at(-1)
+  const page = getCurrentPages().slice(-1)[0]
   const options = (page as { options?: Record<string, string> } | undefined)?.options ?? {}
   const query = Object.entries(options).map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&')
   return page?.route ? '/' + page.route + (query ? '?' + query : '') : '/pages/home/index'
@@ -30,14 +30,14 @@ export const useSessionStore = defineStore('session', () => {
   }
   let redirecting = false
   function redirectToLogin(next: string) {
-    if (redirecting || getCurrentPages().at(-1)?.route?.startsWith('pages/auth/')) return
+    if (redirecting || getCurrentPages().slice(-1)[0]?.route?.startsWith('pages/auth/')) return
     redirecting = true
     uni.navigateTo({ url: '/pages/auth/login?next=' + encodeURIComponent(next), complete: () => { redirecting = false } })
   }
   onSessionExpired(() => {
     const hadUser = !!user.value
     clear()
-    const route = getCurrentPages().at(-1)?.route
+    const route = getCurrentPages().slice(-1)[0]?.route
     if (hadUser && route && /^pages\/(address|settings|group|checkout|order)\//.test(route)) redirectToLogin(currentPageUrl())
   })
 

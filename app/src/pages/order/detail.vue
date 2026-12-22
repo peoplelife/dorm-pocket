@@ -102,7 +102,7 @@ async function load(silent = false) {
     }
     if (!visible || current !== revision || customerId !== session.user?.id) return
     order.value = value
-    const latest = value.refunds.at(-1)
+    const latest = value.refunds.slice(-1)[0]
     if (value.isPayer && latest) {
       const detail = await getRefund({ refundRequestId: latest.id }, options)
       if (visible && current === revision && customerId === session.user?.id) refund.value = detail
