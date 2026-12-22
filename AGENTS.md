@@ -26,7 +26,7 @@
 - 后端默认dev，数据库/Redis/AI等直接在admin-backend/src/main/resources/application-dev.yml、application-test.yml、application-prod.yml填写，通过profile切换，无需环境变量；三环境MySQL库名均为dorm_pocket。自动化测试的H2配置仅放src/test/resources，不打入发布JAR。
 - 入口模块内部按“模块/层/功能”，共享业务按“business/领域/层”组织；business 不依赖入口 DTO/Controller，交易规则不复制到 admin/app；common 只放技术共享能力。后续修改遵循现有模块边界，不因普通需求擅自扩大重构范围。
 - 用户端密码使用 Argon2id 哈希；会话使用数据库记录，退出和改密按需撤销。后台保留 JWT/RBAC，新增用户保存Argon2id，登录仅验证哈希；默认管理员和预生成密码哈希直接包含在基础数据中，导入即可登录，不提供额外密码迁移流程或明文登录兼容。数据库初始化与后管基础数据见admin-backend/sql/README.md；不向仓库写入实际密码。
-- 新App契约中H5、iOS、Android统一使用`Authorization: Bearer <sessionToken>`，两种登录均返回非空令牌；不签发或读取认证Cookie。H5令牌通过平台存储层本地持久化，原生令牌保存在系统安全存储；刷新本地恢复，不自动探测/me。Bearer承载数据库随机会话令牌，不切换为后台JWT。
+- 新App契约中H5、iOS、Android统一使用`Authorization: Bearer <sessionToken>`，两种登录均返回非空令牌；不签发或读取认证Cookie。三端通过uni.getStorageSync/setStorageSync/removeStorageSync统一读写普通本地缓存，持久化资料、到期时间和令牌，H5底层为浏览器localStorage；刷新本地恢复，不自动探测/me。Bearer承载数据库随机会话令牌，不切换为后台JWT。
 - 保留账号密码登录，增加手机号验证码登录；未绑定新号码验证成功后自动注册并登录。customers.phone为可空且非空唯一的已验证号码；短信自动注册可暂不设置username/password_hash，不生成默认密码。验证码为Redis短期数据，手机号与收货电话独立；首次绑定/设置密码按接口设计验证，不自动合并账号。
 - 已绑定手机号可通过AC09验证当前密码或旧号码验证码，并验证新号码后换绑；AC10通过已绑定号码短信重置已有密码。两者成功撤销全部旧会话，不改变客户ID或合并账号。设置中的支付密码、微信绑定、通知和清缓存当前仅静态展示，真实渠道仍待接入。
 - 金额使用整数分，API 中 bigint ID 使用字符串，时间按 UTC 存储。

@@ -3,7 +3,7 @@ import { config } from '../config/environment.ts'
 
 export const isWeb = config.isWeb
 const baseUrl = config.apiBaseUrl
-// 三端均由本地会话恢复opaque Bearer，原生凭证只写系统安全存储。
+// 三端均由 uni 本地缓存恢复 opaque Bearer。
 let token = ''
 let sessionRevision = 0
 const expiredListeners = new Set<() => void>()

@@ -20,24 +20,27 @@ test('H5 persists a required Bearer token and the exact customer whitelist and d
   writeSession(customer, expiresAt, 'h5-token'); removeSession(); assert.equal(records.size, 0)
 })
 
-test('native restores and clears Bearer solely through the secure driver', () => {
+test('iOS and Android restore and clear Bearer through uni local storage without a native driver', () => {
   execFileSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e', `
     import assert from 'node:assert/strict'
     globalThis.__DORM_CONFIG__ = { mode: 'test', platform: 'app', isWeb: false, apiBaseUrl: 'https://native.example.com/v1/app' }
     const records = new Map()
-    globalThis.uni = { getSystemInfoSync: () => ({ platform: 'ios' }), getStorageSync() { throw Error('plaintext read') }, setStorageSync() { throw Error('plaintext write') }, showLoading() {}, hideLoading() {}, showToast() {}, request(options) {
-      assert.equal(options.header.Authorization, 'Bearer secure-token'); assert.equal(options.header['X-Client-Type'], 'ios'); assert.equal(options.withCredentials, false)
+    let platform = 'ios'
+    globalThis.uni = { getSystemInfoSync: () => ({ platform }), getStorageSync: key => records.get(key), setStorageSync: (key, value) => records.set(key, value), removeStorageSync: key => records.delete(key), showLoading() {}, hideLoading() {}, showToast() {}, request(options) {
+      assert.equal(options.header.Authorization, 'Bearer local-token'); assert.equal(options.header['X-Client-Type'], platform); assert.equal(options.withCredentials, false)
       options.success({ statusCode: 401, data: { code: 40101, success: false, message: '登录过期', data: null, traceId: 'native', timestamp: new Date().toISOString(), details: null }, header: {} })
     } }
-    const { configureSessionStorage, readSession, writeSession, removeSession } = await import('./src/platform/session-storage.ts')
-    assert.throws(() => writeSession(${JSON.stringify(customer)}, new Date(Date.now() + 60000).toISOString(), 'secure-token'), /系统安全存储/)
-    configureSessionStorage({ get: key => records.get(key), set: (key, value) => records.set(key, value), remove: key => records.delete(key) })
-    writeSession(${JSON.stringify(customer)}, new Date(Date.now() + 60000).toISOString(), 'secure-token')
-    const restored = readSession(); assert.equal(restored.sessionToken, 'secure-token'); assert.equal(restored.customer.username, null)
+    const { readSession, writeSession, removeSession } = await import('./src/platform/session-storage.ts')
     const { request, resetSession, onSessionExpired } = await import('./src/api/request.ts')
-    resetSession(restored.sessionToken); onSessionExpired(removeSession)
-    await assert.rejects(request('/orders'), error => error.code === 40101)
-    assert.equal(readSession(), null); assert.equal(records.size, 0)
+    onSessionExpired(removeSession)
+    for (platform of ['ios', 'android']) {
+      writeSession(${JSON.stringify(customer)}, new Date(Date.now() + 60000).toISOString(), 'local-token')
+      assert.equal(JSON.parse(records.get('dorm-pocket:session:test:https://native.example.com/v1/app')).sessionToken, 'local-token')
+      const restored = readSession(); assert.equal(restored.sessionToken, 'local-token'); assert.equal(restored.customer.username, null)
+      resetSession(restored.sessionToken)
+      await assert.rejects(request('/orders'), error => error.code === 40101)
+      assert.equal(readSession(), null); assert.equal(records.size, 0)
+    }
   `], { cwd: new URL('../', import.meta.url), encoding: 'utf8' })
 })
 

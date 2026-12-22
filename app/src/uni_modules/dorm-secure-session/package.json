@@ -1,8 +1,0 @@
-{
-  "id": "dorm-secure-session",
-  "displayName": "寝口袋系统会话存储",
-  "version": "1.0.0",
-  "description": "iOS Keychain 与 Android Keystore 支持的会话存储",
-  "engines": { "HBuilderX": "^4.25.0" },
-  "uni_modules": { "dependencies": [], "encrypt": [] }
-}

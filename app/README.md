@@ -45,7 +45,7 @@ HBuilderX导入含package.json的 `app/`。先运行对应CLI命令生成目标�
 - H5、iOS、Android统一发送 `Authorization: Bearer <sessionToken>`，匿名不发空头，不启用cookie凭证，不获取CSRF。X-Client-Type由请求层确定为h5/ios/android，原生按实际系统信息判端。
 - 接口失败由请求层Toast展示message（无图标、3秒、无遮罩）。`ApiError` 保留HTTP状态、数字业务码、traceId、details及Retry-After；网络与格式错误使用本地标识。HTML不显示为业务内容。页面不重复提示同一错误，不显示通用重试按钮。
 - 请求默认显示全局加载弹窗，并发全部结束后关闭；`loading:false` 只取消该请求的加载，不改变错误反馈或其他计数。首页读取使用骨架屏，后台支付查询可静默加载。
-- `src/stores/session.ts` 经 `src/platform/session-storage.ts` 保存v2快照。H5本地持久化customer、expiresAt和非空sessionToken；原生整份快照只写 [系统安全存储模块](src/uni_modules/dorm-secure-session/README.md)，不降级普通缓存。缓存按环境/API地址隔离，旧Cookie形状、无令牌、损坏、过期快照均不能恢复身份。
+- `src/stores/session.ts` 经 `src/platform/session-storage.ts` 保存v2快照。H5、iOS、Android统一直接使用uni.getStorageSync/setStorageSync/removeStorageSync，将customer、expiresAt和非空sessionToken保存到普通本地缓存，H5底层为浏览器localStorage。缓存按环境/API地址隔离，旧Cookie形状、无令牌、损坏、过期快照均不能恢复身份。
 - 刷新/重启仅恢复本地资料与Bearer，不自动请求/me，也不增加资料探测接口。退出、成功首次设密/改密和当前版本的40101清理会话；40102密码错误及旧请求迟到401不会清掉新会话。改昵称和绑定手机号同步更新快照。收货电话与已验证登录手机号独立。
 - 注册须由用户同意协议；验证码登录新号码验证后自动注册。短信账户username可空，通过已绑定手机号的set_password验证码首次设置账号密码；已有密码修改时验证当前密码。首次绑定手机号同时验证密码和bind_phone短信。短信50302如实提示并隐藏当前不可执行入口，不提供固定验证码或虚假发送成功。
 - 账号设置按Figma224系列分组列表展示，昵称通过公共BottomSheet编辑；手机号、密码、重置和关于为独立页面。已绑号码换绑使用change_phone验证码，同时验证当前密码或原号码短信；匿名重置使用reset_password验证码且不注册客户。换绑、改密和重置成功清理会话并返回登录。新设置页短信暂不可用时Toast提示，后续可重新请求，不伪造验证码。
@@ -95,4 +95,4 @@ npm run build:app:dev
 
 单元回归覆盖数字包装、三端Bearer、会话v2恢复/清理、旧请求版本隔离、38条方法/路径/正文及原提交键恢复。`npm run test:e2e` 使用独立接口夹具验证页面；可执行 `npx playwright install chromium` 安装浏览器，或将PLAYWRIGHT_CHANNEL设为已安装渠道。夹具通过不等于真实供应商或订单全流程通过。
 
-App安全存储含UTS与原生混编，需兼容的HBuilderX和自定义调试基座/原生包。资源构建不等于iOS/Android真机验证；还需检查杀进程恢复、退出后重启、密钥失效、网络失败。缺少真实短信/支付凭证与设备时，不宣称完整交易或三端真机验收通过。
+App的[启动页适配模块](src/uni_modules/dorm-splash-fit/README.md)含UTS与原生混编，仍需匹配的`@dcloudio/uni-uts-v1`、兼容的HBuilderX和自定义调试基座/原生包。资源构建不等于iOS/Android真机验证；还需检查会话缓存的杀进程恢复、退出后重启、网络失败。缺少真实短信/支付凭证与设备时，不宣称完整交易或三端真机验收通过。
