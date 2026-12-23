@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import BottomSheet from './BottomSheet.vue'
 import UiButton from './UiButton.vue'
+import UiInput from './UiInput.vue'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -102,11 +103,12 @@ onBeforeUnmount(stopViewport)
       <view class="assistant-questions"><UiButton v-for="question in questions" :key="question" class="assistant-question" @click="draft = question">{{ question }}</UiButton></view>
     </scroll-view>
     <view class="assistant-composer">
-      <view class="assistant-input-bar">
-        <input v-model="draft" class="assistant-input" aria-label="输入你想吃的零食或口味" placeholder="输入你想吃的零食或口味..." placeholder-class="assistant-input-placeholder" :adjust-position="true" :maxlength="500" confirm-type="send" @confirm="unavailable" />
-        <UiButton class="assistant-voice" aria-label="语音输入" @click="unavailable"><image src="/static/assistant/microphone.svg" mode="aspectFit" aria-hidden="true" /></UiButton>
-        <UiButton class="assistant-send" aria-label="发送" @click="unavailable"><image src="/static/assistant/send.svg" mode="aspectFit" aria-hidden="true" /></UiButton>
-      </view>
+      <UiInput v-model="draft" class="assistant-input-bar" aria-label="输入你想吃的零食或口味" placeholder="输入你想吃的零食或口味..." :adjust-position="true" :maxlength="500" confirm-type="send" @confirm="unavailable">
+        <template #suffix>
+          <UiButton class="assistant-voice" aria-label="语音输入" @click="unavailable"><image src="/static/assistant/microphone.svg" mode="aspectFit" aria-hidden="true" /></UiButton>
+          <UiButton class="assistant-send" aria-label="发送" @click="unavailable"><image src="/static/assistant/send.svg" mode="aspectFit" aria-hidden="true" /></UiButton>
+        </template>
+      </UiInput>
     </view>
   </BottomSheet>
 </template>
@@ -150,13 +152,11 @@ onBeforeUnmount(stopViewport)
 .assistant-questions { display: flex; align-items: center; gap: 8px; width: max-content; padding: 8px 16px; }
 .assistant-question { flex: none; padding: 7px 13px; border: 1px solid #a3d1b0; border-radius: 999px; background: white; color: #09361f; font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; }
 .assistant-composer { flex: none; padding: 4px 16px max(24px, env(safe-area-inset-bottom, 0px)); }
-.assistant-input-bar { display: flex; align-items: center; gap: 8px; padding: 6px 16px; border-radius: 999px; background: white; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
-.assistant-input { flex: 1; min-width: 0; width: 0; height: 36px; padding: 6px 12px; color: #1a1c1a; font-size: 14px; line-height: 24px; }
-.assistant-input :deep(.assistant-input-placeholder) { color: #717972; }
+.assistant-input-bar { min-height: 48px; gap: 8px; padding: 5px 16px 5px 28px; border-radius: 999px; border-color: transparent; background: white; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
 .assistant-voice, .assistant-send { display: flex; align-items: center; justify-content: center; flex: none; border-radius: 50%; }
 .assistant-voice { width: 32px; height: 32px; }
 .assistant-voice image { width: 20px; height: 20px; }
 .assistant-send { width: 36px; height: 36px; background: #234d34; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
 .assistant-send image { width: 18px; height: 18px; }
-@media (max-width: 350px) { .assistant-title { font-size: 16px; } .assistant-snack { gap: 8px; } .assistant-snack-add { padding-inline: 8px; } .assistant-input-bar { gap: 4px; padding-inline: 10px; } .assistant-input { padding-inline: 4px; } }
+@media (max-width: 350px) { .assistant-title { font-size: 16px; } .assistant-snack { gap: 8px; } .assistant-snack-add { padding-inline: 8px; } .assistant-input-bar { gap: 4px; padding-left: 14px; padding-right: 10px; } }
 </style>

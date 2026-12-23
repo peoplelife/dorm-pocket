@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ApiError, showError } from '@/api/request'
 import UiButton from '@/components/UiButton.vue'
+import UiTextarea from '@/components/UiTextarea.vue'
 import { computed, ref, watch } from 'vue'
 import { onShow, onHide } from '@dcloudio/uni-app'
 import ActionBar from '@/components/ActionBar.vue'
@@ -141,7 +142,7 @@ async function submit() {
             <text>{{ selectedPaymentLabel }}</text><UiIcon name="arrow" :size="14" />
           </UiButton>
         </view>
-        <view class="note-option"><text>订单备注</text><textarea v-model="note" :disabled="submitting || !!shop.resumingCheckout" auto-height placeholder="口味、配送要求等" aria-label="订单备注" maxlength="500" /></view>
+        <view class="note-option"><text>订单备注</text><UiTextarea v-model="note" appearance="plain" class="note-input" :disabled="submitting || !!shop.resumingCheckout" auto-height :height="18" text-align="right" :font-size="13" :line-height="18" placeholder="口味、配送要求等" placeholder-style="font-size:13px;text-align:right" aria-label="订单备注" maxlength="500" /></view>
       </view>
       <AmountSummary v-if="summary" :subtotal="summary.itemsAmountCents" :shipping="summary.deliveryFeeCents" :saving="summary.discountCents" />
       <view v-else class="surface panel split-row"><text class="muted">应付金额</text><text class="muted">选择地址后确认</text></view>
@@ -172,7 +173,7 @@ async function submit() {
 .payment-trigger { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: 44px; color: theme.$color-primary; font-size: 12px; }
 .note-option { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-block: 14px; }
 .note-option > text { flex: none; }
-.note-option textarea { flex: 1; width: 0; text-align: right; overflow-wrap: anywhere; font-size: 13px; }
+.note-input { flex: 1; min-width: 0; width: 0; }
 .terms { align-self: center; }
 .fee { display: block; font-size: 10px; }
 .submit { min-width: min(42vw, 158px); }

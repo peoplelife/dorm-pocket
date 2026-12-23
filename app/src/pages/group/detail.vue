@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ApiError, serverNow, showError } from '@/api/request'
 import UiButton from '@/components/UiButton.vue'
+import UiInput from '@/components/UiInput.vue'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
 import ActionBar from '@/components/ActionBar.vue'
@@ -153,7 +154,7 @@ onBeforeUnmount(stop)
         <EmptyState title="暂无拼单" description="和室友一起，装满零食口袋" icon="bagGreen" />
         <AddressCard :address="shop.address" @choose="shop.chooseAddress()" />
         <UiButton class="primary-button" @click="openPage('group/create')">发起拼单</UiButton>
-        <input v-model="inviteCode" aria-label="拼单邀请码" placeholder="输入室友分享的 32 位邀请码" maxlength="32" />
+        <UiInput v-model="inviteCode" aria-label="拼单邀请码" placeholder="输入室友分享的 32 位邀请码" maxlength="32" />
         <UiButton class="soft-button" :disabled="busy || inviteCode.length !== 32" @click="load">预览邀请</UiButton>
         <!-- #ifdef APP-PLUS -->
         <UiButton class="text-button" :disabled="busy" @click="scanInvitation">扫码加入拼单</UiButton>

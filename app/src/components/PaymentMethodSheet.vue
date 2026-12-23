@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import BottomSheet from './BottomSheet.vue'
-import UiButton from './UiButton.vue'
 import { formatMoney } from '@/utils/money'
 import type { PaymentScene } from '@/types/api/payment'
 
-defineProps<{ open: boolean; scenes: PaymentScene[]; selected: PaymentScene | null; amountCents?: number; merchantName?: string; disabled?: boolean }>()
+const props = defineProps<{ open: boolean; scenes: PaymentScene[]; selected: PaymentScene | null; amountCents?: number; merchantName?: string; disabled?: boolean }>()
 const emit = defineEmits<{ select: [scene: PaymentScene]; close: [] }>()
 function label(scene: PaymentScene) { return scene.startsWith('wechat_') ? '微信支付' : '支付宝支付' }
+function select(scene: PaymentScene) { if (!props.disabled) emit('select', scene) }
 </script>
 
 <template>
@@ -15,13 +15,14 @@ function label(scene: PaymentScene) { return scene.startsWith('wechat_') ? '微�
       <view class="payment-merchant"><image src="/static/icons/payment-sheet-shop.svg" mode="aspectFit" aria-hidden="true" /><text>{{ merchantName || '寝口袋' }}</text></view>
       <text v-if="amountCents !== undefined" class="payment-choice-amount">{{ formatMoney(amountCents) }}</text>
     </view>
-    <view class="payment-choices" role="radiogroup" aria-label="支付方式">
-      <UiButton v-for="scene in scenes" :key="scene" class="payment-choice" :class="{ selected: selected === scene }" role="radio" :aria-label="label(scene)" :aria-checked="selected === scene" :disabled="disabled" @click="emit('select', scene)">
-        <view class="payment-provider" :class="{ alipay: scene.startsWith('alipay_') }"><image :src="'/static/icons/payment-' + (scene.startsWith('wechat_') ? 'wechat' : 'alipay') + '.svg'" mode="aspectFit" aria-hidden="true" /></view>
-        <text class="payment-choice-label">{{ label(scene) }}</text>
-        <view class="payment-radio" :class="{ selected: selected === scene }" aria-hidden="true"><image v-if="selected === scene" src="/static/icons/payment-selected.svg" mode="aspectFit" /></view>
-      </UiButton>
-    </view>
+    <up-radio-group class="payment-choices" :model-value="selected || ''" placement="column" icon-placement="right" :size="20" :icon-size="10" :gap="12" role="radiogroup" aria-label="支付方式" :disabled="disabled" @change="select">
+      <up-radio v-for="scene in scenes" :key="scene" :name="scene" class="payment-choice" :class="{ selected: selected === scene }" active-color="#09361F" inactive-color="#E2E3DF" :custom-style="{ margin: '0' }" role="radio" :aria-label="label(scene)" :aria-checked="selected === scene" :aria-disabled="!!disabled" :tabindex="disabled ? -1 : 0" @keydown.enter.stop.prevent="select(scene)" @keydown.space.stop.prevent @keyup.space.stop.prevent="select(scene)">
+        <template #label><view class="payment-choice-content">
+          <view class="payment-provider" :class="{ alipay: scene.startsWith('alipay_') }"><image :src="'/static/icons/payment-' + (scene.startsWith('wechat_') ? 'wechat' : 'alipay') + '.svg'" mode="aspectFit" aria-hidden="true" /></view>
+          <text class="payment-choice-label">{{ label(scene) }}</text>
+        </view></template>
+      </up-radio>
+    </up-radio-group>
     <text class="payment-choice-hint">点击支付方式即确认选择</text>
   </BottomSheet>
 </template>
@@ -35,12 +36,13 @@ function label(scene: PaymentScene) { return scene.startsWith('wechat_') ? '微�
 .payment-choices { display: flex; flex-direction: column; gap: 12px; padding: 14px 20px 0; }
 .payment-choice { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding: 14px; border-radius: 16px; background: rgba(243, 244, 240, .4); text-align: left; }
 .payment-choice.selected { background: rgba(191, 238, 203, .2); box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+.payment-choice:focus-visible { outline: 2px solid theme.$color-primary; outline-offset: 2px; }
+.payment-choice[aria-disabled='true'] { opacity: .6; }
+.payment-choice :deep(.u-radio__label-wrap) { flex: 1; min-width: 0; }
+.payment-choice-content { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .payment-provider { display: flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; background: #07c160; }
 .payment-provider.alipay { background: #1677ff; }
 .payment-provider image { width: 24px; height: 24px; }
 .payment-choice-label { flex: 1; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
-.payment-radio { display: flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; border: 3px solid #e2e3df; border-radius: 50%; background: white; }
-.payment-radio.selected { border: 2px solid rgba(163, 209, 176, .4); background: #09361f; }
-.payment-radio image { width: 9.696px; height: 7.394px; }
 .payment-choice-hint { display: block; padding: 24px 20px max(28px, env(safe-area-inset-bottom, 0px)); color: #717972; font-size: 12px; text-align: center; }
 </style>

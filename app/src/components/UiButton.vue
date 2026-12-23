@@ -8,7 +8,13 @@ function activate(event: KeyboardEvent) {
 </script>
 
 <template>
-  <button
+  <up-button
+    class="ui-button"
+    type=""
+    size=""
+    shape=""
+    :hairline="false"
+    :throttle-time="0"
     hover-class="none"
     role="button"
     :tabindex="disabled ? -1 : 0"
@@ -17,5 +23,9 @@ function activate(event: KeyboardEvent) {
     @click="$emit('click')"
     @keydown.enter.prevent="activate"
     @keydown.space.prevent="activate"
-  ><slot /></button>
+  ><slot /></up-button>
 </template>
+
+<style scoped>
+.ui-button { width: auto; height: auto; white-space: normal; }
+</style>

@@ -1,21 +1,21 @@
 <template>
   <view class="content home-skeleton" aria-label="首页内容加载中" aria-busy="true" role="status">
     <view aria-hidden="true">
-      <view class="skeleton-location"><view class="placeholder address" /><view class="placeholder status" /></view>
-      <view class="placeholder search" />
-      <view class="placeholder banner" />
+      <view class="skeleton-location"><up-skeleton class="placeholder address" title-width="100%" title-height="100%" /><up-skeleton class="placeholder status" title-width="100%" title-height="100%" /></view>
+      <up-skeleton class="placeholder search" title-width="100%" title-height="100%" />
+      <up-skeleton class="placeholder banner" title-width="100%" title-height="100%" />
       <view class="skeleton-categories">
         <view v-for="index in 5" :key="index" class="skeleton-category">
-          <view class="placeholder category-icon" /><view class="placeholder category-label" />
+          <up-skeleton class="placeholder category-icon" title-width="100%" title-height="100%" /><up-skeleton class="placeholder category-label" title-width="100%" title-height="100%" />
         </view>
       </view>
-      <view class="placeholder heading" /><view class="placeholder subtitle" />
+      <up-skeleton class="placeholder heading" title-width="100%" title-height="100%" /><up-skeleton class="placeholder subtitle" title-width="100%" title-height="100%" />
       <view class="skeleton-products">
         <view v-for="index in 6" :key="index" class="skeleton-card">
-          <view class="placeholder product-image" />
+          <up-skeleton class="placeholder product-image" title-width="100%" title-height="100%" />
           <view class="product-copy">
-            <view class="placeholder product-name" /><view class="placeholder product-spec" />
-            <view class="price-row"><view class="placeholder price" /><view class="placeholder add" /></view>
+            <up-skeleton class="placeholder product-name" title-width="100%" title-height="100%" /><up-skeleton class="placeholder product-spec" title-width="100%" title-height="100%" />
+            <view class="price-row"><up-skeleton class="placeholder price" title-width="100%" title-height="100%" /><up-skeleton class="placeholder add" title-width="100%" title-height="100%" /></view>
           </view>
         </view>
       </view>
@@ -27,7 +27,9 @@
 @use "../styles/tokens" as theme;
 
 .home-skeleton { padding-bottom: 18px; pointer-events: none; }
-.placeholder { background: theme.$color-border; border-radius: 7px; animation: skeleton-pulse 1.5s ease-in-out infinite; }
+.placeholder { flex: none; min-width: 0; border-radius: 7px; }
+.placeholder :deep(.u-skeleton__wrapper), .placeholder :deep(.u-skeleton__wrapper__content) { height: 100%; border-radius: inherit; }
+.placeholder :deep(.u-skeleton__wrapper__content__title) { border-radius: inherit; background: linear-gradient(90deg, rgba(theme.$color-border, .55) 25%, theme.$color-border 37%, rgba(theme.$color-border, .55) 50%); background-size: 400% 100%; }
 .skeleton-location { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 39px; margin-top: -4px; margin-bottom: 5px; }
 .address { width: 45%; height: 14px; }
 .status { width: 42px; height: 12px; }
@@ -49,6 +51,5 @@
 .price-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 5px; }
 .price { width: 45%; height: 21px; }
 .add { width: 31px; height: 31px; flex: none; border-radius: 11px; }
-@keyframes skeleton-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .placeholder { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .placeholder :deep(.animate) { animation: none; } }
 </style>

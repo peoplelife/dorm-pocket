@@ -19,10 +19,9 @@ const shop = useShopStore()
       :class="{ active: tab.id === active }" :aria-pressed="tab.id === active"
       @click="tab.id !== props.active && openTab(tab.id)"
     >
-      <view class="nav-icon">
+      <uni-badge class="nav-icon" :text="tab.id === 'cart' ? shop.bagCount : ''" :max-num="Number.MAX_SAFE_INTEGER" absolute="rightTop" :offset="[0, 5]" size="normal">
         <UiIcon :name="tab.id === active ? tab.id + 'Active' : tab.id" :size="22" />
-        <text v-if="tab.id === 'cart' && shop.bagCount" class="nav-count">{{ shop.bagCount }}</text>
-      </view>
+      </uni-badge>
       <text>{{ tab.name }}</text>
     </UiButton>
   </view>
@@ -40,6 +39,7 @@ const shop = useShopStore()
 .nav-item {
   flex: 1;
   min-width: 0;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -51,12 +51,11 @@ const shop = useShopStore()
 }
 .nav-item.active { color: theme.$color-primary; font-weight: 700; }
 .nav-icon { position: relative; display: inline-flex; }
-.nav-count {
-  position: absolute;
-  top: -5px;
-  left: 15px;
+.nav-icon :deep(.uni-badge) {
   min-width: 16px;
+  height: 16px;
   padding: 0 3px;
+  border: 0;
   border-radius: 8px;
   color: white;
   background: theme.$color-error;

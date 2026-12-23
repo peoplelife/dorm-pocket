@@ -1,0 +1,18 @@
+@use "./tokens" as theme;
+
+// Sass 与组件运行时默认属性共用同一套颜色。
+:export {
+  primary: theme.$color-primary;
+  accent: theme.$color-accent;
+  text: theme.$color-text;
+  secondary: theme.$color-text-secondary;
+  muted: theme.$color-icon-muted;
+  background: theme.$color-background;
+  surface: theme.$color-surface;
+  surfaceMuted: theme.$color-surface-muted;
+  inputFill: theme.$color-input-fill;
+  border: theme.$color-border;
+  success: theme.$color-success;
+  warning: theme.$color-warning;
+  error: theme.$color-error;
+}

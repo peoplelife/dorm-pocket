@@ -11,6 +11,12 @@ npm run dev:h5
 
 先按后端说明配置并启动 `admin-backend/`，默认端口3000。H5请求同源 `/api/v1/app`，开发代理去掉 `/api` 后转发至 `http://localhost:3000/v1/app`，保留原始Host（含端口）使其与Origin一致。生产站点也须将 `/api/v1/app/**` 转发为后端 `/v1/app/**`，保留Host、Authorization、Content-Type、X-Client-Type、Idempotency-Key等请求头；Nginx可用`proxy_set_header Host $http_host`。若网关必须改写Host，则在后端所选环境YAML的`dorm.app.allowed-origins`填写实际前端来源，避免登录POST被CORS拒绝。
 
+## 组件库与主题
+
+基础 UI 使用 uview-plus 3.4.43 主库，@dcloudio/uni-ui 1.5.12 按需补充；[pages.json](src/pages.json) 的 easycom 同时解析 `up-*`、库内部的 `u-*` 和 `uni-*`。页面通过 `src/components` 的 `UiInput`、`UiTextarea`、`UiSearch`、`UiCheckbox`、`UiSwitch`、`UiProgress` 和已有按钮/搜索/步进/弹层封装引用基础控件，商品卡、地址卡、页面外壳和现有素材继续保留。
+
+[tokens.scss](src/styles/tokens.scss) 是唯一配色来源。[uni.scss](src/uni.scss) 映射两库 Sass 变量，[ui-theme.module.scss](src/styles/ui-theme.module.scss) 导出颜色至 [config/ui.ts](src/config/ui.ts)，由 `setupUi` 配置运行时默认 props。输入的圆角、边框和聚焦效果集中在 [control.scss](src/styles/control.scss)，封装内部转发 H5 输入标签；页面无需使用 `v-input-label` 或重复写聚焦样式。`UiInput` 的 prefix/suffix 插槽放图标、密码显隐和验证码按钮，`UiTextarea` 的 textAlign/fontSize/lineHeight 控制文字；已有皮肤中内嵌输入可用 appearance="plain"。class/style 作用于封装外壳，其余库属性和事件继续透传，页面负责业务校验。
+
 ## 环境配置
 
 配置按Vite mode加载，经 `src/config/resolve.ts` 校验后注入，从 `src/config/environment.ts` 读取，不按NODE_ENV选择业务环境。
@@ -67,7 +73,7 @@ HBuilderX导入含package.json的 `app/`。先运行对应CLI命令生成目标�
 
 宿舍拼单详情的“加购我的零食”进入 `pages/group/snacks`。页面复用 GR02、CT01/CT02、CT04 与 GR05，支持分类、商品名/启用规格名搜索和综合/销量/拼单价排序；列表加购默认规格，数量暂存本地且不超过当前库存或99件。点击底部按钮逐项保存变化的绝对数量，0表示移除，再刷新拼单详情；多项保存中途失败会重新读取已成功写入部分。销量按普通单和拼单的累计已付款件数，排除已关闭订单及全额退款，部分退款保留。`tests/group-snack-selection.spec.ts` 验证筛选、保存、移除及库存边界。
 
-公共 `BottomSheet.vue` 统一提供遮罩淡入/淡出、面板从底部滑入/滑出动画，进场280ms、退场220ms。关闭后保留节点至退场结束，期间停止交互；重新打开会取消旧的移除定时器，卸载时清理。系统启用减弱动态效果时取消动画。支付密码框在退场期间保留最后展示的金额和渠道，不改变取消或确认付款逻辑。`tests/bottom-sheet.spec.ts`覆盖进退场、连续开关、减弱动态效果及金额稳定性。
+公共 `BottomSheet.vue` 通过 `up-overlay` 和 `up-transition` 提供遮罩淡入/淡出、面板从底部滑入/滑出动画，保留进场280ms、退场220ms、header/action 插槽和安全区样式。关闭后保留节点至库的退场回调完成，期间停止交互；进退场生命周期交由组件库管理。系统启用减弱动态效果时取消动画。支付密码框在退场期间保留最后展示的金额和渠道，不改变取消或确认付款逻辑。`tests/bottom-sheet.spec.ts`覆盖进退场、连续开关、减弱动态效果及金额稳定性。
 
 ## 页面悬浮助手
 
@@ -95,4 +101,4 @@ npm run build:app:dev
 
 单元回归覆盖数字包装、三端Bearer、会话v2恢复/清理、旧请求版本隔离、38条方法/路径/正文及原提交键恢复。`npm run test:e2e` 使用独立接口夹具验证页面；可执行 `npx playwright install chromium` 安装浏览器，或将PLAYWRIGHT_CHANNEL设为已安装渠道。夹具通过不等于真实供应商或订单全流程通过。
 
-App的[启动页适配模块](src/uni_modules/dorm-splash-fit/README.md)含UTS与原生混编，仍需匹配的`@dcloudio/uni-uts-v1`、兼容的HBuilderX和自定义调试基座/原生包。资源构建不等于iOS/Android真机验证；还需检查会话缓存的杀进程恢复、退出后重启、网络失败。缺少真实短信/支付凭证与设备时，不宣称完整交易或三端真机验收通过。
+App已移除自写的原生启动图适配插件，保留 manifest.json 中的启动图配置；Android 使用 uni-app 默认启动图处理，iOS 继续使用 Storyboard。修改原生图标或启动图后需重新打包安装。资源构建不等于iOS/Android真机验证；还需检查会话缓存的杀进程恢复、退出后重启、网络失败。缺少真实短信/支付凭证与设备时，不宣称完整交易或三端真机验收通过。

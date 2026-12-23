@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiButton from '@/components/UiButton.vue'
 import QuantityStepper from '@/components/QuantityStepper.vue'
+import UiCheckbox from '@/components/UiCheckbox.vue'
 import type { OrderLine } from '@/types/shop'
 import { formatPrice } from '@/utils/money'
 defineProps<{ item: OrderLine; selected: boolean; max: number; disabled?: boolean }>()
@@ -9,9 +9,7 @@ defineEmits<{ select: []; change: [quantity: number] }>()
 
 <template>
   <view class="snack-card">
-    <UiButton class="snack-select" :disabled="disabled || item.availability !== 'available'" :aria-label="'选择' + item.name" :aria-pressed="selected" @click="$emit('select')">
-      <view class="check-box" :class="{ checked: selected }"><image v-if="selected" src="/static/group/check.svg" mode="aspectFit" /></view>
-    </UiButton>
+    <UiCheckbox class="snack-select" :name="item.id" :checked="selected" :disabled="disabled || item.availability !== 'available'" shape="square" :size="22" :icon-size="20" active-color="#09361f" inactive-color="#a5ada6" :aria-label="'选择' + item.name" @change="$emit('select')" />
     <image v-if="item.coverImageUrl" class="snack-photo" :src="item.coverImageUrl" mode="aspectFill" />
     <view class="snack-copy">
       <text class="snack-name">{{ item.name }}</text>
@@ -26,10 +24,8 @@ defineEmits<{ select: []; change: [quantity: number] }>()
 
 <style scoped lang="scss">
 .snack-card { display: flex; gap: 13px; align-items: center; min-width: 0; padding: 15px 14px; background: white; border: 1px solid rgba(226,227,223,.3); border-radius: 18px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
-.snack-select { flex: none; display: flex; align-items: center; justify-content: center; width: 22px; min-height: 44px; }
-.check-box { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 1px solid #A5ADA6; border-radius: 4px; }
-.check-box.checked { border-color: #09361F; background: #09361F; }
-.check-box image { width: 20px; height: 20px; }
+.snack-select { flex: none; display: flex; align-items: center; justify-content: center; width: 22px; min-height: 44px; margin: 0; }
+.snack-select :deep(.u-checkbox__icon-wrap) { margin-right: 0; border-radius: 4px; }
 .snack-photo { flex: none; width: 64px; height: 64px; border-radius: 12px; }
 .snack-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .snack-name { font-size: 16px; line-height: 24px; color: #1A1C1A; overflow-wrap: anywhere; }

@@ -4,6 +4,7 @@ import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
 import { ApiError, showError } from '@/api/request'
 import PageShell from '@/components/PageShell.vue'
 import UiButton from '@/components/UiButton.vue'
+import UiInput from '@/components/UiInput.vue'
 import { useSessionStore } from '@/stores/session'
 import SettingsHeader from './components/SettingsHeader.vue'
 import PasswordField from './components/PasswordField.vue'
@@ -76,7 +77,7 @@ async function submit() {
         <text class="phone-badge">{{ bound ? '已绑定' : '未绑定' }}</text>
       </view>
       <view class="form-card">
-        <view class="form-field"><text class="field-label">{{ bound ? '新手机号' : '手机号' }}</text><input v-model="phone" class="text-input" type="tel" aria-label="新手机号" :placeholder="bound ? '请输入新手机号' : '请输入手机号'" :maxlength="11" :disabled="busy" /></view>
+        <view class="form-field"><text class="field-label">{{ bound ? '新手机号' : '手机号' }}</text><UiInput v-model="phone" class="text-input" type="tel" aria-label="新手机号" :placeholder="bound ? '请输入新手机号' : '请输入手机号'" :maxlength="11" :disabled="busy" /></view>
         <SmsCodeField v-model="code" :cooldown="cooldown" :sending="sending" :disabled="busy" send-label="获取新手机号验证码" @send="sendNewCode" />
         <PasswordField v-if="hasPassword" v-model="currentPassword" label="当前密码" placeholder="输入当前登录密码以验证身份" :disabled="busy" />
         <SmsCodeField v-else-if="bound" v-model="oldCode" label="原手机号验证码" send-label="获取原手机号验证码" :cooldown="oldCooldown" :sending="oldSending" :disabled="busy" @send="oldSms.send" />

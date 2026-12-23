@@ -4,7 +4,7 @@
 .form-card { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 16px; background: #fff; border-radius: 12px; box-shadow: 0 1px 1px #0000000d; }
 .form-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .field-label { color: #1a1c1a; font-size: 14px; line-height: 18px; }
-.text-input { width: 100%; min-width: 0; height: 48px; padding: 0 16px; background: #f3f4f0; color: #1a1c1a; border-radius: 12px; font-size: 14px; }
+.text-input { min-height: 48px; padding: 0 16px; background: #f3f4f0; }
 .security-tip { display: flex; align-items: flex-start; gap: 6px; padding: 0 4px; color: #717972; font-size: 12px; line-height: 19.5px; }
 .security-tip text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tip-icon { flex: none; width: 16px; height: 18px; }

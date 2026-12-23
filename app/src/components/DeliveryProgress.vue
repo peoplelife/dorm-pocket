@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import UiButton from '@/components/UiButton.vue'
+import UiProgress from '@/components/UiProgress.vue'
 import { computed } from 'vue'
 import { formatPrice } from '@/utils/money'
 const props = defineProps<{ subtotal: number; threshold: number | null }>()
@@ -14,7 +15,7 @@ const progress = computed(() => props.threshold !== null && props.threshold > 0 
       <text>{{ remaining ? '再选 ' + formatPrice(remaining) + '，这单就免配送啦' : '已达到免配送门槛' }}</text>
       <UiButton v-if="remaining" class="text-button" @click="$emit('browse')">去凑单 →</UiButton>
     </view>
-    <view class="track" role="progressbar" :aria-valuenow="Math.round(progress)" aria-valuemin="0" aria-valuemax="100"><view :style="{ width: progress + '%' }" /></view>
+    <UiProgress class="track" :percentage="progress" :height="5" active-color="#275C40" inactive-color="#DAE3C8" />
   </view>
 </template>
 
@@ -23,7 +24,5 @@ const progress = computed(() => props.threshold !== null && props.threshold > 0 
 .delivery-progress { border-radius: 14px; padding: 6px 13px 13px; background: theme.$color-success-surface; color: theme.$color-primary; }
 .progress-copy { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .progress-copy button { flex: none; }
-.track, .track view { height: 5px; border-radius: 5px; }
-.track { background: #DAE3C8; }
-.track view { background: theme.$color-primary; }
+.track { flex: none; height: 5px; border-radius: 5px; }
 </style>
