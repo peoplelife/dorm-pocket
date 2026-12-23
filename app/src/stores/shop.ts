@@ -1,6 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-import { batchQueryVariants, getCategories, getProduct } from '@/api/catalog'
+import { getCategories, getProduct } from '@/api/catalog'
+import * as cartApi from '@/api/cart'
 import { getStore } from '@/api/store'
 import { getAddresses } from '@/api/address'
 import * as groupApi from '@/api/group'
@@ -10,6 +11,7 @@ import { OrderSubmission } from '@/api/order-submission'
 import { useSessionStore } from './session'
 import type { OrderLine } from '@/types/shop'
 import type { Category, ProductDetail, VariantStatus } from '@/types/api/catalog'
+import type { AddCartItemsRequest, CartSnapshot } from '@/types/api/cart'
 import type { Address } from '@/types/api/address'
 import type { StoreInfo } from '@/types/api/store'
 import type { GroupBuy } from '@/types/api/group'
@@ -33,6 +35,10 @@ export const useShopStore = defineStore('shop', () => {
   const groupBusy = ref(false)
   let groupRevision = 0
   const bag = ref<Record<string, number>>({})
+  const cartBusy = ref(false)
+  let cartRevision = 0
+  let cartLoaded = false
+  let cartRead: Promise<CartSnapshot> | undefined
   const addingProducts = ref<string[]>([])
   const excluded = ref<string[]>([])
   const checkoutMode = ref<'bag' | 'direct' | 'group'>('bag')
@@ -50,12 +56,14 @@ export const useShopStore = defineStore('shop', () => {
   }))
 
   watch(() => session.user?.id, () => {
+    ++cartRevision; cartBusy.value = false; cartLoaded = false; cartRead = undefined
     bag.value = {}; bagDetails.value = {}; excluded.value = []; addresses.value = []; selectedAddressId.value = ''
     group.value = null; directVariantId.value = ''; directQuantity.value = 1; checkoutMode.value = 'bag'
     groupBusy.value = false; ++groupRevision
     checkoutNote.value = ''; submittedInput = null
     submission = new OrderSubmission(session.user?.id)
     resumingCheckout.value = null
+    if (session.user) void ensureBag().catch(error => { if (!(error instanceof ApiError)) showError(error) })
   }, { flush: 'sync' })
 
   async function loadStore(options: RequestFeedbackOptions = {}) {
@@ -88,19 +96,28 @@ export const useShopStore = defineStore('shop', () => {
     return product
   }
 
-  async function refreshBag() {
-    const ids = Object.keys(bag.value)
-    if (!ids.length) return
+  function applyCart(snapshot: CartSnapshot) {
+    cartLoaded = true
+    bag.value = Object.fromEntries(snapshot.items.map(item => [item.variantId, item.quantity]))
+    excluded.value = snapshot.items.filter(item => !item.selected).map(item => item.variantId)
+    for (const item of snapshot.items) variants.value[item.variantId] = item
+    bagDetails.value = Object.fromEntries(snapshot.items.map(item => [item.variantId, lineFor(item.variantId, item.quantity)!]))
+  }
+
+  async function refreshBag(options: RequestFeedbackOptions = {}) {
+    await session.restore()
+    if (!session.user) return
     const userId = session.user?.id
+    const revision = cartRevision
+    const pending = cartRead ??= cartApi.getCart(options)
     try {
-      const results = await batchQueryVariants({ variantIds: ids })
-      if (session.user?.id !== userId) return
-      for (const item of results) variants.value[item.variantId] = item
-    } catch (error) {
-      // 校验失败时禁止拿旧库存继续结算，条目保留供移除。
-      if (session.user?.id === userId) for (const id of ids) delete variants.value[id]
-      throw error
-    }
+      const result = await pending
+      if (session.user?.id === userId && revision === cartRevision && !cartBusy.value) applyCart(result)
+    } finally { if (pending === cartRead) cartRead = undefined }
+  }
+
+  async function ensureBag() {
+    if (!cartLoaded) await refreshBag({ loading: false })
   }
 
   function lineFor(id: string, quantity: number): OrderLine | undefined {
@@ -109,10 +126,11 @@ export const useShopStore = defineStore('shop', () => {
     if (!item && !previous) return
     const availability = item?.availability === 'available' || item?.availability === 'sold_out' ? item.availability : 'unavailable'
     return {
-      id, quantity, name: item?.productName ?? previous?.name ?? '',
-      specName: item?.variantName ?? previous?.specName ?? '',
+      id, quantity, name: item?.productName ?? previous?.name ?? '商品已失效',
+      specName: item?.variantName ?? previous?.specName ?? '原规格暂不可用',
       coverImageUrl: item?.coverImageUrl ?? previous?.coverImageUrl ?? '',
       priceCents: item?.priceCents ?? previous?.priceCents ?? 0,
+      priceUnavailable: item?.priceCents == null,
       availability,
     }
   }
@@ -137,42 +155,41 @@ export const useShopStore = defineStore('shop', () => {
     return selectedLines.value
   })
 
-  function changeQuantity(id: string, quantity: number) {
-    if (!Number.isInteger(quantity) || quantity > 99) return false
-    if (quantity <= 0) {
-      delete bag.value[id]; delete bagDetails.value[id]
-      excluded.value = excluded.value.filter(key => key !== id)
-    } else {
-      const variant = variants.value[id]
-      if (!variant || variant.availability !== 'available' || quantity > variant.availableQuantity) return false
-      if (!bag.value[id] && Object.keys(bag.value).length >= 100) return false
-      const line = lineFor(id, quantity)
-      if (!line) return false
-      bagDetails.value[id] = line
-      bag.value[id] = quantity
-    }
-    return true
+  async function mutateCart(action: () => Promise<CartSnapshot>) {
+    try {
+      if (!await session.ensure() || cartBusy.value) return false
+      const userId = session.user!.id
+      const revision = ++cartRevision
+      cartBusy.value = true
+      try {
+        const snapshot = await action()
+        if (session.user?.id !== userId || revision !== cartRevision) return false
+        applyCart(snapshot)
+        return true
+      } finally { if (revision === cartRevision) cartBusy.value = false }
+    } catch (error) { if (!(error instanceof ApiError)) showError(error); return false }
   }
 
-  async function add(id: string, quantity = 1) {
-    try {
-      if (!await session.ensure()) return
-      const added = changeQuantity(id, (bag.value[id] ?? 0) + quantity)
-      uni.showToast({ title: added ? '已加入购物袋' : '商品不可售或数量超限', icon: 'none' })
-    } catch (error) { if (!(error instanceof ApiError)) showError(error) }
+  function changeQuantity(id: string, quantity: number) {
+    return quantity <= 0 ? removeItems([id]) : mutateCart(() => cartApi.setCartQuantity({ variantId: id, quantity }))
+  }
+
+  function removeItems(variantIds: string[]) {
+    return mutateCart(() => cartApi.removeCartItems({ variantIds }))
+  }
+
+  async function addItems(items: AddCartItemsRequest['items']) {
+    if (await mutateCart(() => cartApi.addCartItems({ items }))) uni.showToast({ title: '已加入购物袋', icon: 'none' })
+  }
+
+  function add(id: string, quantity = 1) {
+    return addItems([{ variantId: id, quantity }])
   }
 
   async function addProduct(productId: string, variantId: string) {
     if (addingProducts.value.includes(productId)) return
     addingProducts.value.push(productId)
     try {
-      if (!await session.ensure()) return
-      const userId = session.user?.id
-      const product = await loadProduct(productId)
-      if (session.user?.id !== userId) return
-      if (!product.variants.some(item => item.id === variantId)) {
-        uni.showToast({ title: '商品不可售或数量超限', icon: 'none' }); return
-      }
       await add(variantId)
     } catch (error) { if (!(error instanceof ApiError)) showError(error) }
     finally { addingProducts.value = addingProducts.value.filter(id => id !== productId) }
@@ -209,11 +226,11 @@ export const useShopStore = defineStore('shop', () => {
   }
 
   function toggleSelection(id: string) {
-    excluded.value = excluded.value.includes(id) ? excluded.value.filter(key => key !== id) : [...excluded.value, id]
+    return mutateCart(() => cartApi.setCartSelection({ variantIds: [id], selected: excluded.value.includes(id) }))
   }
   function toggleAll() {
     const eligible = bagLines.value.filter(line => line.availability === 'available')
-    excluded.value = selectedLines.value.length === eligible.length ? eligible.map(line => line.id) : []
+    return mutateCart(() => cartApi.setCartSelection({ variantIds: eligible.map(line => line.id), selected: selectedLines.value.length !== eligible.length }))
   }
   async function chooseAddress() {
     try { if (await session.ensure()) uni.navigateTo({ url: '/pages/address/index' }) }
@@ -243,11 +260,7 @@ export const useShopStore = defineStore('shop', () => {
   }
 
   function finishCheckout(_order: OrderCreated) {
-    if (submittedInput?.mode === 'individual' && checkoutMode.value === 'bag') {
-      for (const line of submittedInput.items) {
-        if (bag.value[line.variantId]) changeQuantity(line.variantId, Math.max(0, bag.value[line.variantId] - line.quantity))
-      }
-    }
+    if (submittedInput?.clearCart) void refreshBag({ loading: false }).catch(error => { if (!(error instanceof ApiError)) showError(error) })
     if (submittedInput?.mode === 'group') group.value = null
     directVariantId.value = ''; resumingCheckout.value = null; submittedInput = null
   }
@@ -265,7 +278,7 @@ export const useShopStore = defineStore('shop', () => {
   async function submitOrder(note: string, quote: CheckoutPreview | null) {
     const current = submission
     if (!resumingCheckout.value && !quote) throw new Error('请先确认订单报价')
-    const body = resumingCheckout.value ?? { ...checkoutInput(), customerNote: note.trim() || null, confirmation: checkoutConfirmation(quote!) }
+    const body = resumingCheckout.value ?? { ...checkoutInput(), ...(checkoutMode.value === 'bag' ? { clearCart: true } : {}), customerNote: note.trim() || null, confirmation: checkoutConfirmation(quote!) }
     submittedInput = body
     try {
       const order = await current.submit(body)
@@ -286,8 +299,8 @@ export const useShopStore = defineStore('shop', () => {
 
   return {
     store, storeInfo, categories, products, addresses, selectedAddressId, addressRecord, address, group, groupBusy,
-    bag, bagLines, bagCount, addingProducts, selectedLines, checkoutMode, checkoutLines, checkoutNote, resumingCheckout,
-    loadStore, loadCategories, loadAddresses, loadProduct, refreshBag, refreshGroup, mutateGroup, setGroupQuantity, variantFor,
-    add, addProduct, addToGroup, changeQuantity, toggleSelection, toggleAll, chooseAddress, beginCheckout, checkoutInput, finishCheckout, submitOrder, recoverPendingOrder,
+    bag, bagLines, bagCount, cartBusy, addingProducts, selectedLines, checkoutMode, checkoutLines, checkoutNote, resumingCheckout,
+    loadStore, loadCategories, loadAddresses, loadProduct, refreshBag, ensureBag, refreshGroup, mutateGroup, setGroupQuantity, variantFor,
+    add, addItems, addProduct, addToGroup, changeQuantity, removeItems, toggleSelection, toggleAll, chooseAddress, beginCheckout, checkoutInput, finishCheckout, submitOrder, recoverPendingOrder,
   }
 })

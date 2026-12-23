@@ -69,7 +69,7 @@ onLoad((params) => {
           <image class="callout-icon" src="/static/icons/b9a10.svg" mode="aspectFit" />
         </view>
         <view v-if="results.length" class="items-list">
-          <ProductCard v-for="item in results" :key="item.id" :product="item" :adding="shop.addingProducts.includes(item.id)" row @open="id => openPage('product/index?id=' + id)" @add="shop.addProduct" />
+          <ProductCard v-for="item in results" :key="item.id" :product="item" :adding="shop.cartBusy || shop.addingProducts.includes(item.id)" row @open="id => openPage('product/index?id=' + id)" @add="shop.addProduct" />
         </view>
         <EmptyState v-if="!loading && !results.length" title="没有找到符合条件的零食" description="换个分类或关键词看看吧" icon="search" />
         <UiButton v-if="results.length && results.length < total && !loading && !failed" class="text-button" @click="fetchProducts(true)">加载更多</UiButton>

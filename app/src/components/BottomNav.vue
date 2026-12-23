@@ -2,6 +2,8 @@
 import UiButton from '@/components/UiButton.vue'
 import UiIcon from './UiIcon.vue'
 import { openTab } from '@/utils/navigation'
+import { onMounted } from 'vue'
+import { ApiError, showError } from '@/api/request'
 import { useShopStore } from '@/stores/shop'
 
 const props = defineProps<{ active: 'home' | 'category' | 'cart' | 'profile' }>()
@@ -10,6 +12,7 @@ const tabs = [
   { id: 'cart', name: '购物袋' }, { id: 'profile', name: '我的' },
 ] as const
 const shop = useShopStore()
+onMounted(() => { void shop.ensureBag().catch(error => { if (!(error instanceof ApiError)) showError(error) }) })
 </script>
 
 <template>

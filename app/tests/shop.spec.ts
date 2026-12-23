@@ -282,17 +282,17 @@ test('a late card-add failure does not interrupt a page opened after the click',
   await installApi(page)
   let release!: () => void
   const pending = new Promise<void>(resolve => { release = resolve })
-  await page.route('**/api/v1/app/products/101', async route => {
+  await page.route('**/api/v1/app/cart/items', async route => {
     await pending
     await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 50001, success: false, timestamp: now, details: null, message: '商品服务暂时不可用，请稍后再试', data: null, traceId: 'late-add' }) })
   })
   await page.goto('/')
-  const started = page.waitForRequest(request => request.url().endsWith('/api/v1/app/products/101'))
+  const started = page.waitForRequest(request => request.url().endsWith('/api/v1/app/cart/items'))
   await page.getByRole('button', { name: '添加咔滋原切薯片', exact: true }).click()
   await started
   await page.evaluate(() => uni.reLaunch({ url: '/pages/category/index' }))
   await expect(page.getByRole('heading', { name: '零食分类', exact: true })).toBeVisible()
-  const response = page.waitForResponse(value => value.url().endsWith('/api/v1/app/products/101'))
+  const response = page.waitForResponse(value => value.url().endsWith('/api/v1/app/cart/items'))
   release()
   await (await response).finished()
   await page.waitForTimeout(200)
@@ -332,7 +332,7 @@ test('empty cart adds the first variant and returns to recommendations after rem
   await expect(page.getByRole('button', { name: '去结算（1）', exact: true })).toBeEnabled()
   const reads = state.requests.filter(call => call.path === '/products').length
   await page.getByRole('button', { name: '我的', exact: true }).click()
-  const refreshed = page.waitForResponse(response => response.url().endsWith('/variants/batch-query'))
+  const refreshed = page.waitForResponse(response => response.url().endsWith('/api/v1/app/cart'))
   await page.getByRole('button', { name: /购物袋$/ }).click()
   await refreshed
   await expect(page.locator('.items-list')).toContainText('海盐味 · 65g')

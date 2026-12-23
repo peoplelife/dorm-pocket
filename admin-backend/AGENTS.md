@@ -10,7 +10,7 @@
 - 入口模块内部按“模块/层/功能”，共享领域按“business/领域/层”；禁止入口模块相互依赖内部实现，或 business 依赖入口 DTO。详细职责与实际路径以模块规范为准。MapperScan 只在根 config/PersistenceConfig 维护，Mapper 不依赖 HTTP DTO。
 - 以下模板响应/认证规则只适用于非 App 路由：`/v1/app/**` 按根 spec 使用独立数据库 opaque Bearer、真实 HTTP 错误状态与 Result 包装（删除/退出也包装）；不使用 JWT/Cookie/CSRF，不改变系统与 AI 路由契约。
 - 技术栈固定为 Java 21、Spring Boot 3.5.6、Maven、MyBatis-Plus 3.5.12；不要把 JPA、Kotlin 或其他项目的约定引入本项目。
-- 数据库只维护 [sql/schema.sql](sql/schema.sql)（建库及24张完整表，含审计和交易来源字段）、[sql/seed.sql](sql/seed.sql)（全部种子），先结构后种子，详见[SQL说明](sql/README.md)。当前工程不使用Flyway依赖、配置或生产迁移目录，不新增分段SQL、组合SQL或生成器；应用启动不建表或改表。
+- 新库先执行 [sql/schema.sql](sql/schema.sql)（建库及26张完整表，含审计和交易来源字段），再执行 [sql/seed.sql](sql/seed.sql)（全部种子）。已有库新增表或调整结构时，同时维护完整 `schema.sql` 与 `../deploy/updates/` 下按日期和序号命名的增量脚本，后者为唯一增量维护目录，后端 `sql/` 仍只保存完整初始化文件，按顺序手工执行，详见[SQL说明](sql/README.md)。当前工程不使用Flyway，不新增组合SQL或生成器；应用启动和流水线不自动建表或改表。
 - 种子重跑只补缺失数据，保留现有密码、授权、商品资料、实存/占用和历史流水；不自动分配现有工作人员角色、不恢复已撤权项。已有库结构差异单独核对，本次开发不自动连接业务库。
 - 保持 `Controller -> Service -> Mapper -> Database` 分层。Controller 只处理 HTTP 和校验，Service 承担业务与事务，Mapper 只负责数据访问。
 - 请求和响应使用 DTO/`record`；不要让 Entity 直接出现在接口响应中，不要在 Controller 里拼复杂 `Map` 或写业务规则。

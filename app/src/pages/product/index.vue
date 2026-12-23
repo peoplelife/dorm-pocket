@@ -97,7 +97,7 @@ function share() {
     <template v-if="variant && !failed" #footer>
       <ActionBar class="purchase-bar">
         <UiButton class="bag" @click="openTab('cart')"><UiIcon name="bagGreen" :size="23" /><text class="muted">购物袋</text></UiButton>
-        <UiButton class="accent-button product-action" :disabled="maxQuantity < 1 || loading" @click="shop.add(variant.id, quantity)">加入购物袋</UiButton>
+        <UiButton class="accent-button product-action" :disabled="maxQuantity < 1 || loading || shop.cartBusy" @click="shop.add(variant.id, quantity)">加入购物袋</UiButton>
         <UiButton class="primary-button product-action" :disabled="maxQuantity < 1 || loading" @click="shop.beginCheckout('direct', variant.id, quantity)">立即购买</UiButton>
       </ActionBar>
     </template>

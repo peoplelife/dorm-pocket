@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import com.dorm.business.error.BusinessException;
 import com.dorm.business.error.BusinessFailure;
+import com.dorm.business.cart.service.CartService;
 import com.dorm.business.group.mapper.GroupMapper;
 import com.dorm.business.group.service.GroupLifecycleService;
 import com.dorm.business.inventory.mapper.InventoryMapper;
@@ -53,6 +54,7 @@ class OrderMySqlTest {
                         mock(PaymentService.class),
                         inventory,
                         new GroupLifecycleService(db.mapper(GroupMapper.class)),
+                        mock(CartService.class),
                         db.transactions);
     }
 
@@ -88,7 +90,7 @@ class OrderMySqlTest {
                                                         i.unitPriceCents(),
                                                         i.payableUnitPriceCents()))
                                 .toList(),
-                        quote.money()));
+                        quote.money()), false);
     }
 
     @Test
@@ -147,7 +149,7 @@ class OrderMySqlTest {
                         1,
                         key,
                         new OrderModels.CreateRequest(
-                                "individual", "999", List.of(), null, "changed", null),
+                                "individual", "999", List.of(), null, "changed", null, false),
                         "h5");
         assertFalse(replay.created());
         assertEquals("closed", replay.data().lifecycleStatus());
@@ -369,7 +371,7 @@ class OrderMySqlTest {
                                         1,
                                         UUID.randomUUID().toString(),
                                         new OrderModels.CreateRequest(
-                                                "group", null, null, "1", "秘密备注", confirmation),
+                                                "group", null, null, "1", "秘密备注", confirmation, false),
                                         "h5")
                                 .data()
                                 .orderId());

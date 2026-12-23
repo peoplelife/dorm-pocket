@@ -64,7 +64,8 @@ public final class AppOrderDtos {
             @Schema(description = "拼单ID") String groupId,
             @Schema(description = "客户备注，最多500字") String customerNote,
             @Schema(description = "已确认的报价，后端独立重算", requiredMode = Schema.RequiredMode.REQUIRED)
-                    Confirmation confirmation)
+                    Confirmation confirmation,
+            @Schema(description = "是否从本人购物袋购买；缺省false，仅个人订单可为true，新建订单时同事务扣除本次数量") Boolean clearCart)
             implements AppInput {}
 
     @Schema(name = "AppOrderAddress", description = "Address 订单业务字段")

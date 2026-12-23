@@ -80,7 +80,7 @@ function selectCategory(id: string) {
       </view>
       <view class="products">
         <ProductCard
-          v-for="item in products" :key="item.id" :product="item" :adding="shop.addingProducts.includes(item.id)"
+          v-for="item in products" :key="item.id" :product="item" :adding="shop.cartBusy || shop.addingProducts.includes(item.id)"
           @open="id => openPage('product/index?id=' + id)" @add="shop.addProduct"
         />
       </view>

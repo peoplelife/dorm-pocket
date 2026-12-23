@@ -32,8 +32,8 @@ const hasSelectableLines = computed(() => shop.bagLines.some(line => line.availa
 const allSelected = computed(() => shop.selectedLines.length > 0 && shop.selectedLines.length === shop.bagLines.filter(line => line.availability === 'available').length)
 const selectedCount = computed(() => shop.selectedLines.reduce((total, line) => total + line.quantity, 0))
 const hasCurrentGroup = computed(() => !!shop.group && !['cancelled', 'expired', 'completed'].includes(shop.group.status))
-function change(id: string, quantity: number) {
-  if (!shop.changeQuantity(id, quantity)) uni.showToast({ title: '已达可选数量', icon: 'none' })
+async function change(id: string, quantity: number) {
+  await shop.changeQuantity(id, quantity)
   if (!shop.bagLines.length) managing.value = false
 }
 </script>
@@ -57,24 +57,24 @@ function change(id: string, quantity: number) {
         <view class="split-row"><text class="section-title">我的零食</text><text class="muted label">{{ shop.bagCount }} 件</text></view>
         <OrderLine v-for="item in shop.bagLines" :key="item.id" :item="item" price-inline>
           <template #leading>
-            <UiCheckbox class="selection" :name="item.id" :checked="shop.selectedLines.some(line => line.id === item.id)" :disabled="item.availability !== 'available'" shape="circle" :size="18" :icon-size="14" active-color="#275c40" inactive-color="#7b8179" :aria-label="'选择' + item.name" @change="shop.toggleSelection(item.id)" />
+            <UiCheckbox class="selection" :name="item.id" :checked="shop.selectedLines.some(line => line.id === item.id)" :disabled="shop.cartBusy || item.availability !== 'available'" shape="circle" :size="18" :icon-size="14" active-color="#275c40" inactive-color="#7b8179" :aria-label="'选择' + item.name" @change="shop.toggleSelection(item.id)" />
           </template>
           <template #end>
-            <UiButton v-if="managing" class="text-button" @click="change(item.id, 0)">移除</UiButton>
-            <QuantityStepper v-else :disabled="item.availability !== 'available'" :quantity="item.quantity" :label="item.name" @change="quantity => change(item.id, quantity)" />
+            <UiButton v-if="managing" class="text-button" :disabled="shop.cartBusy" @click="change(item.id, 0)">移除</UiButton>
+            <QuantityStepper v-else :disabled="shop.cartBusy || item.availability !== 'available'" :quantity="item.quantity" :label="item.name" @change="quantity => change(item.id, quantity)" />
             <text v-if="item.availability !== 'available'" class="muted label unavailable-note">商品暂不可售，可移除后重新选购</text>
           </template>
         </OrderLine>
       </view>
-      <CartEmpty v-else-if="!loading" :adding-products="shop.addingProducts" @browse="openTab('category')" @open="id => openPage('product/index?id=' + id)" @add="shop.addProduct" />
+      <CartEmpty v-else-if="!loading" :adding-products="shop.addingProducts" :busy="shop.cartBusy" @browse="openTab('category')" @open="id => openPage('product/index?id=' + id)" @add="shop.addProduct" />
       <view v-if="shop.bagLines.length" class="surface panel split-row"><text>优惠券</text><text class="muted label">暂无可用优惠券</text></view>
       <text v-if="shop.bagLines.length" class="muted label cart-note">好吃不浪费，选刚刚好的快乐</text>
     </view>
     <template v-if="shop.bagLines.length" #footer>
       <ActionBar above-tab>
-        <UiCheckbox class="selection select-all" name="all" :checked="allSelected" :disabled="!hasSelectableLines" shape="circle" label="全选" :size="18" :icon-size="14" :label-size="11" active-color="#275c40" inactive-color="#7b8179" label-color="#606c5b" aria-label="全选" @change="shop.toggleAll" />
+        <UiCheckbox class="selection select-all" name="all" :checked="allSelected" :disabled="shop.cartBusy || !hasSelectableLines" shape="circle" label="全选" :size="18" :icon-size="14" :label-size="11" active-color="#275c40" inactive-color="#7b8179" label-color="#606c5b" aria-label="全选" @change="shop.toggleAll" />
         <view class="total"><text class="muted label">合计 </text><text class="total-price">{{ formatPrice(summary.totalCents) }}</text><text class="muted fee">含配送费 {{ formatPrice(summary.deliveryFeeCents) }}</text></view>
-        <UiButton class="primary-button checkout" :disabled="!selectedCount || loading || !!failed" @click="shop.beginCheckout('bag')">去结算（{{ selectedCount }}）</UiButton>
+        <UiButton class="primary-button checkout" :disabled="!selectedCount || loading || !!failed || shop.cartBusy" @click="shop.beginCheckout('bag')">去结算（{{ selectedCount }}）</UiButton>
       </ActionBar>
     </template>
   </PageShell>

@@ -11,6 +11,8 @@ import com.dorm.business.account.model.AccountModels;
 import com.dorm.business.account.model.CustomerSession;
 import com.dorm.business.account.security.AuthRateLimit;
 import com.dorm.business.account.service.AccountService;
+import com.dorm.business.cart.model.CartModels;
+import com.dorm.business.cart.service.CartService;
 import com.dorm.business.catalog.model.CatalogModels;
 import com.dorm.business.catalog.service.CatalogService;
 import com.dorm.business.error.BusinessException;
@@ -49,10 +51,64 @@ class AppHttpContractTest {
     @MockBean AccountService accounts;
     @MockBean AuthRateLimit authRateLimit;
     @MockBean CatalogService catalog;
+    @MockBean CartService carts;
     @MockBean AdminAuthService templateAccounts;
     @MockBean PaymentService payments;
     @MockBean com.dorm.business.group.service.GroupService groups;
     private static final String TOKEN = "a".repeat(43);
+
+    @Test
+    void cartRoutesRequireBearerAndBindTheCurrentCustomer() throws Exception {
+        for (var request : List.of(
+                get("/v1/app/cart"),
+                post("/v1/app/cart/items"),
+                put("/v1/app/cart/items/11"),
+                put("/v1/app/cart/selection"),
+                delete("/v1/app/cart/items"))) {
+            mvc.perform(request).andExpect(status().isUnauthorized());
+        }
+        verifyNoInteractions(carts);
+        when(accounts.authenticate(TOKEN)).thenReturn(new CustomerSession(7, new byte[32]));
+        var snapshot = new CartModels.Snapshot(List.of(new CartModels.Item(
+                "11", "2", "薯片", "原味", null, 600, 500, 20, "available", 3, true)));
+        var additions = List.of(new CartModels.ItemInput("11", 2));
+        when(carts.list(7)).thenReturn(snapshot);
+        when(carts.add(7, additions)).thenReturn(snapshot);
+        when(carts.quantity(7, 11, 3)).thenReturn(snapshot);
+        when(carts.selection(7, List.of("11"), false)).thenReturn(snapshot);
+        when(carts.delete(7, List.of("11"))).thenReturn(new CartModels.Snapshot(List.of()));
+
+        mvc.perform(get("/v1/app/cart").header("Authorization", "Bearer " + TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.items[0].variantId").value("11"))
+                .andExpect(jsonPath("$.data.items[0].quantity").value(3))
+                .andExpect(jsonPath("$.data.items[0].selected").value(true));
+        mvc.perform(post("/v1/app/cart/items")
+                        .header("Authorization", "Bearer " + TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"variantId\":\"11\",\"quantity\":2}]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put("/v1/app/cart/items/11")
+                        .header("Authorization", "Bearer " + TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":3}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put("/v1/app/cart/selection")
+                        .header("Authorization", "Bearer " + TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"variantIds\":[\"11\"],\"selected\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(delete("/v1/app/cart/items")
+                        .header("Authorization", "Bearer " + TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"variantIds\":[\"11\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
+
+        verify(carts).list(7);
+        verify(carts).add(7, additions);
+        verify(carts).quantity(7, 11, 3);
+        verify(carts).selection(7, List.of("11"), false);
+        verify(carts).delete(7, List.of("11"));
+    }
 
     @Test
     void myGroupListRequiresBearerAndReturnsAPage() throws Exception {
@@ -384,6 +440,11 @@ class AppHttpContractTest {
                         "GET /v1/app/products",
                         "GET /v1/app/products/{productId}",
                         "POST /v1/app/variants/batch-query",
+                        "GET /v1/app/cart",
+                        "POST /v1/app/cart/items",
+                        "PUT /v1/app/cart/items/{variantId}",
+                        "PUT /v1/app/cart/selection",
+                        "DELETE /v1/app/cart/items",
                         "POST /v1/app/groups",
                         "GET /v1/app/groups",
                         "GET /v1/app/groups/{groupId}",

@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
             "com.dorm.business.shop.mapper",
             "com.dorm.business.address.mapper",
             "com.dorm.business.catalog.mapper",
+            "com.dorm.business.cart.mapper",
             "com.dorm.business.group.mapper",
             "com.dorm.business.order.mapper",
             "com.dorm.business.inventory.mapper",

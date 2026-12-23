@@ -1,24 +1,27 @@
 # 寝口袋 App 后端运行说明
 
-实现依据：[业务设计2.7](../../docs/design/app-backend/README.md)。当前代码已按[模块规范](module-architecture.md)迁入 `com.dorm.modules.app` HTTP入口及 `com.dorm.business` 共享领域，与 modules/admin、modules/ai 分开，仍为模板内单个 Maven 工程。原根层包及 modules/dorm 生产代码已迁移；当前数据库使用两份手工SQL初始化，渠道接入边界保持。
+实现依据：[业务设计2.8](../../docs/design/app-backend/README.md)。当前代码已按[模块规范](module-architecture.md)迁入 `com.dorm.modules.app` HTTP入口及 `com.dorm.business` 共享领域，与 modules/admin、modules/ai 分开，仍为模板内单个 Maven 工程。原根层包及 modules/dorm 生产代码已迁移；当前数据库使用两份手工SQL初始化，渠道接入边界保持。
 
 ## 实现范围
 
 | 模块 | 接口 | 代码目录 |
 |---|---|---|
-| 账号与会话 | AC01—AC08，8个 | `modules/app/controller/account`、`modules/app/service/account`；`business/account` |
+| 账号与会话 | AC01—AC10，10个 | `modules/app/controller/account`、`modules/app/service/account`；`business/account` |
 | 店铺 | SH01，1个 | `modules/app/controller/shop`、`modules/app/service/shop`；`business/shop` |
 | 本人收货地址 | AD02—AD05，4个 | `modules/app/controller/address`、`modules/app/service/address`；`business/address` |
 | 分类与商品 | CT01—CT04，4个 | `modules/app/controller/catalog`、`modules/app/service/catalog`；`business/catalog` |
+| 本人购物袋 | CA01—CA05，5个 | `modules/app/controller/cart`、`modules/app/service/cart`；`business/cart` |
 | 拼单 | GR01—GR08，8个 | `modules/app/controller/group`、`modules/app/service/group`；`business/group` |
 | 报价与订单 | CK01、OR01—OR05，6个 | `modules/app/controller/order`、`modules/app/service/order`；`business/order`、`business/inventory` |
 | 支付与退款 | PY01—PY03、RF01—RF02，5个 | `modules/app/controller/payment`、`modules/app/controller/refund` 及对应入口service；`business/payment`、`business/refund`、`business/delivery` |
 
 表内Java目录相对 `src/main/java/com/dorm`。
 
-共38个 App HTTP 入口，前缀 `/v1/app`。每个接口的字段、条件必填和可空性见[接口设计](../../docs/design/app-backend/接口设计.md)。ID/版本为字符串、金额为整数分、时间为UTC。成功及失败显式使用模板 `Result<T>`；App 使用真实 HTTP 错误状态，退出和删除也返回包装，模板原有 `/v1` 响应规则保持原状。
+共43个 App HTTP 入口，前缀 `/v1/app`。每个接口的字段、条件必填和可空性见[接口设计](../../docs/design/app-backend/接口设计.md)。ID/版本为字符串、金额为整数分、时间为UTC。成功及失败显式使用模板 `Result<T>`；App 使用真实 HTTP 错误状态，退出和删除也返回包装，模板原有 `/v1` 响应规则保持原状。
 
 账号设置新增AC09 `PATCH /account/phone`和AC10 `POST /auth/password-reset`。换绑须登录，验证当前密码或原号短信，并验证新号短信；重置仅用于已有绑定号码及账号密码的客户，不自动注册或登录。两者成功同事务撤销全部会话，Redis短信挑战绑定用途、号码、客户及凭据快照，发码后凭据变化则失效。首次绑号与首次设置密码继续使用AC08/AC05，真实短信渠道未接入时仍返回50302，不提供固定验证码。
+
+购物袋通过CA01～CA05按客户保存在cart_items，所有写操作返回完整快照；读取关联当前商品价格与可售量，失效条目保留可删除。新增/改量不占库存，每规格最多99件、每客户最多100种，批量加购全部成功或全部回滚。退出和换账号只清App缓存；个人购物袋下单clearCart=true，仅新单事务扣减本次购买数量，原单重放、立即购买和拼单不重复扣袋。
 
 H5、iOS、Android均使用 `Authorization: Bearer <sessionToken>`。令牌为数据库可撤销的随机会话，数据库仅存摘要；不使用后台JWT、不读写认证Cookie、不提供CSRF或自动身份探测接口。用户端 `app/` 已直接访问本工程新接口：H5默认/api/v1/app经代理移除/api，原生完整地址以/v1/app结尾。请求、字段类型和页面不兼容旧backend；运行方式见[App说明](../../app/README.md)。
 
@@ -72,13 +75,15 @@ IDEA直接运行DormApplication默认dev；Active profiles填test或prod即可�
 | 订单超时 | [OrderExpiryJob](../src/main/java/com/dorm/business/order/job/OrderExpiryJob.java)；原仅承载Mapper扫描的订单配置已移除 |
 | 缺省支付网关与对账 | [PaymentConfiguration](../src/main/java/com/dorm/business/payment/config/PaymentConfiguration.java)、[PaymentReconciliationJobs](../src/main/java/com/dorm/business/payment/job/PaymentReconciliationJobs.java) |
 
-## 首次建表
+## 首次建表与已有库升级
 
-数据库仅维护两份SQL，执行条件与命令见[数据库初始化说明](../sql/README.md)：
+新库使用两份完整初始化SQL；已有库使用仓库 [deploy/updates/](../../deploy/updates/) 中的增量脚本，执行条件与命令见[数据库初始化说明](../sql/README.md)：
 
-1. 在明确的目标MySQL实例执行 [schema.sql](../sql/schema.sql)，创建 `dorm_pocket` 及24张完整表：后管6表、[App17表](../../docs/design/app-backend/数据库设计.md)、经营审计1表。支付和退款表直接含 `funding_source`、`initiated_by`，字段、索引、外键和CHECK约束在同一建表源中维护。
+1. 在明确的目标MySQL实例执行 [schema.sql](../sql/schema.sql)，创建 `dorm_pocket` 及26张完整表：后管6表、[App19表](../../docs/design/app-backend/数据库设计.md)、经营审计1表。支付和退款表直接含 `funding_source`、`initiated_by`，字段、索引、外键和CHECK约束在同一建表源中维护。
 2. 执行 [seed.sql](../sql/seed.sql)，导入默认管理员哈希、角色、菜单、按钮权限、角色授权及App联调示例数据。种子重跑仅补缺失数据，保留已有密码、授权、商品资料、实存/占用与历史流水，不自动分配现有人员的经营角色或恢复已撤权项。
-3. 填写所选环境YAML并核对结构后启动。当前工程不使用Flyway依赖、配置或生产迁移目录；应用启动不建表或改表。已有表须单独核对结构差异，重复建表不是自动升级，不由本次开发修改现有业务库。
+3. 填写所选环境YAML并核对结构后启动。当前工程不使用Flyway；应用启动和流水线不自动执行SQL，不由本次开发修改现有业务库。
+
+已有库发布前上传 `deploy/updates/`，按日期、序号手工执行其中尚未执行的脚本；增量脚本仅在此目录维护。完整执行最新 `schema.sql` 初始化的新库不再执行其中已包含的增量变更；已有库不重跑完整建表脚本。
 
 `seed.sql` 提供联调用店铺参数、5分类、2商品/4规格及同事务首次入库流水，图片来自App随包静态资源，不创建客户或交易数据。示例配送费、拼单参数、价格和库存不代表正式经营规则，上线前须核实替换并填写有效协议/隐私政策。没有店铺配置时仍拒绝；基础配置有效时，默认微信、可选支付宝，报价、创建待付款订单与付款沿用统一渠道流程。当前占位渠道返回password授权参数，六位数字通过PY03确认，不发生真实扣款；后续替换PaymentGateway接入官方渠道。经营配置与库存维护入口见[经营后台说明](../../docs/design/admin-backend/README.md)，仍按共享领域规则处理。
 
@@ -118,4 +123,6 @@ Maven/JUnit使用仅在test classpath加载的 `src/test/resources/application-t
 
 三环境YAML调整验证（2026-11-26）：无系统环境变量的4项配置加载检查通过；JDK21执行 `mvn -ntp clean package` 成功，275项通过、0失败/错误，39项真实MySQL/Redis测试因本轮未提供隔离依赖而跳过。发布JAR只包含主资源中的dev/test/prod YAML，未包含自动化测试的H2覆盖。本轮未验证实际数据库账号密码或重新启动正在运行的业务服务。
 
-覆盖重点：38条方法/路径及OpenAPI、真实HTTP注册/登录/地址/报价/下单/取消/支付/退款/退出、三端Bearer、越权及隐私、验证码重放与并发消费、默认地址与入团并发、同键仅一单、最后库存竞争、价格变化回滚、支付回放与迟到实收、退款额度及未知结果恢复。原实现的验证记录保留在实现计划中；本次重构已通过 JDK21 全量测试与 JAR 打包，隔离 MySQL/Redis 回归及验证范围见[验收记录](module-architecture.md#6-编码与测试)。
+此前覆盖重点：38条方法/路径及OpenAPI、真实HTTP注册/登录/地址/报价/下单/取消/支付/退款/退出、三端Bearer、越权及隐私、验证码重放与并发消费、默认地址与入团并发、同键仅一单、最后库存竞争、价格变化回滚、支付回放与迟到实收、退款额度及未知结果恢复。原实现的验证记录保留在实现计划中；本次重构已通过 JDK21 全量测试与 JAR 打包，隔离 MySQL/Redis 回归及验证范围见[验收记录](module-architecture.md#6-编码与测试)。
+
+本次购物袋验证范围：CA01～CA05的HTTP契约与OpenAPI、客户隔离、批量写入原子性、数量/种类/库存约束、并发加购，以及OR01新单扣袋、重复提交不再扣袋和立即购买/拼单不扣普通袋；实际运行结果以本次交付记录为准。

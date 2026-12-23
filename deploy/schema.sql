@@ -1,6 +1,6 @@
--- 寝口袋数据库结构：MySQL 8.4，24张系统与业务表。
+-- 寝口袋数据库结构：MySQL 8.4，26张系统与业务表。
 -- 仅用于首次初始化；本文件不删除已有库/表，不导入种子数据。
--- 先执行本文件，再执行同目录seed.sql；后续直接维护这两份SQL。
+-- 新库先执行本文件，再执行同目录seed.sql；已有库使用仓库deploy/updates/中的增量脚本。
 SET NAMES utf8mb4;
 SET time_zone = '+00:00';
 CREATE DATABASE IF NOT EXISTS `dorm_pocket` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
@@ -99,7 +99,7 @@ CREATE TABLE `role_menus` (
   CONSTRAINT `fk_rm_role_id` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色和菜单关联表';
 
--- App业务（17表）；交易来源字段直接包含在对应表中
+-- App业务（19表）；交易来源字段直接包含在对应表中
 CREATE TABLE customers (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '客户账户ID',
   PRIMARY KEY (id),
@@ -226,6 +226,30 @@ CREATE TABLE product_variants (
   CONSTRAINT ck_product_variants_1 CHECK (group_price_cents IS NULL OR (group_price_cents>0 AND group_price_cents<=price_cents)),
   CONSTRAINT ck_product_variants_2 CHECK (on_hand_quantity>=0 AND reserved_quantity>=0 AND reserved_quantity<=on_hand_quantity)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='商品规格';
+
+CREATE TABLE customer_carts (
+  customer_id BIGINT NOT NULL COMMENT '购物袋所属客户',
+  created_at DATETIME(6) NOT NULL COMMENT '购物袋首次创建时间',
+  PRIMARY KEY (customer_id),
+  CONSTRAINT fk_customer_carts_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='客户购物袋，写入时锁定本行';
+
+CREATE TABLE cart_items (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '购物袋条目ID',
+  PRIMARY KEY (id),
+  customer_id BIGINT NOT NULL COMMENT '所属客户',
+  variant_id BIGINT NOT NULL COMMENT '选购规格',
+  quantity INT NOT NULL COMMENT '选购数量',
+  selected TINYINT NOT NULL DEFAULT 1 COMMENT '是否勾选参与结算',
+  created_at DATETIME(6) NOT NULL COMMENT '首次加购时间',
+  updated_at DATETIME(6) NOT NULL COMMENT '最近修改时间',
+  UNIQUE KEY uq_cart_items_customer_variant (customer_id, variant_id),
+  KEY ix_cart_items_customer_id (customer_id, id),
+  CONSTRAINT fk_cart_items_customer_id FOREIGN KEY (customer_id) REFERENCES customer_carts (customer_id),
+  CONSTRAINT fk_cart_items_variant_id FOREIGN KEY (variant_id) REFERENCES product_variants (id),
+  CONSTRAINT ck_cart_items_quantity CHECK (quantity BETWEEN 1 AND 99),
+  CONSTRAINT ck_cart_items_selected CHECK (selected IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='客户普通购物袋';
 
 CREATE TABLE stock_movements (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '库存流水ID',

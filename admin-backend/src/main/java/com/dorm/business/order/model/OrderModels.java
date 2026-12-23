@@ -26,7 +26,8 @@ public final class OrderModels {
             List<ItemInput> items,
             String groupId,
             String customerNote,
-            Confirmation confirmation) {}
+            Confirmation confirmation,
+            Boolean clearCart) {}
 
     public record Address(
             String buildingName, String room, String recipientName, String recipientPhone) {}

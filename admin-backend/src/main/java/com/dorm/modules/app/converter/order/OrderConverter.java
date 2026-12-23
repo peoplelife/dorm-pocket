@@ -61,7 +61,8 @@ public final class OrderConverter {
                         : value.items().stream().map(OrderConverter::toDomain).toList(),
                 value.groupId(),
                 value.customerNote(),
-                toDomain(value.confirmation()));
+                toDomain(value.confirmation()),
+                value.clearCart());
     }
 
     public static AppOrderDtos.Address toResponse(OrderModels.Address value) {

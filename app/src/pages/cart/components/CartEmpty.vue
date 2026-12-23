@@ -6,7 +6,7 @@ import UiButton from '@/components/UiButton.vue'
 import { getProducts } from '@/api/catalog'
 import type { ProductSummary } from '@/types/api/catalog'
 
-defineProps<{ addingProducts: string[] }>()
+defineProps<{ addingProducts: string[]; busy?: boolean }>()
 defineEmits<{ browse: []; open: [id: string]; add: [productId: string, variantId: string] }>()
 const products = ref<ProductSummary[]>([])
 
@@ -39,7 +39,7 @@ function hasGroupDiscount(product: ProductSummary) {
         <UiButton class="cart-empty__more" @click="$emit('browse')">更多推荐</UiButton>
       </view>
       <view class="cart-empty__grid">
-        <ProductCard v-for="product in products" :key="product.id" :product="product" appearance="recommendation" :adding="addingProducts.includes(product.id)" @open="id => $emit('open', id)" @add="(id, variantId) => $emit('add', id, variantId)">
+        <ProductCard v-for="product in products" :key="product.id" :product="product" appearance="recommendation" :adding="busy || addingProducts.includes(product.id)" @open="id => $emit('open', id)" @add="(id, variantId) => $emit('add', id, variantId)">
           <template #badge>{{ hasGroupDiscount(product) ? '拼单优惠' : '寝室必备' }}</template>
           <template #add-icon><image class="cart-empty__plus" src="/static/cart/product-add.svg" mode="aspectFit" aria-hidden="true" /></template>
         </ProductCard>
