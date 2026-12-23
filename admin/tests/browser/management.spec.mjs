@@ -206,7 +206,7 @@ test('the shared product editor waits for details before opening and loads the n
 	await expect(page.getByLabel('商品名称', { exact: true }).last()).toHaveValue(second.name);
 	await page.getByRole('button', { name: '保存资料', exact: true }).click();
 	await expect.poll(() => saved).toMatchObject({ name: second.name, expectedUpdatedAt: second.updatedAt });
-	await expect(page.getByLabel('商品名称', { exact: true }).last()).toHaveValue(second.name);
+	await expect(page.locator('.el-drawer:visible')).toHaveCount(0);
 });
 
 test('staff can refresh an authorized inventory page without stock adjustment controls', async ({ page }) => {
@@ -272,8 +272,18 @@ test('product draft and variant saves retain string IDs and exact cents without 
 
 test('product publication uses form radios saved with the latest product version', async ({ page }) => {
 	const writes = [];
+	let listReads = 0;
 	let current = { ...product };
 	await prepare(page, allPermissions, async ({ path, request, json }) => {
+		if (path === '/v1/admin/products' && request.method() === 'GET') {
+			listReads++;
+			await json(ok(pageOf([current])));
+			return true;
+		}
+		if (path === `/v1/admin/products/${id}` && request.method() === 'GET') {
+			await json(ok(current));
+			return true;
+		}
 		if (path === `/v1/admin/products/${id}` && request.method() === 'PATCH') {
 			const body = request.postDataJSON();
 			writes.push({ method: 'PATCH', body });
@@ -292,6 +302,7 @@ test('product publication uses form radios saved with the latest product version
 	});
 	await page.goto('/#/catalog/products');
 	await page.getByRole('button', { name: '编辑', exact: true }).click();
+	const initialReads = listReads;
 	const drawer = page.locator('.el-drawer:visible');
 	const active = drawer.getByRole('radio', { name: '上架', exact: true });
 	const inactive = drawer.getByRole('radio', { name: '下架', exact: true });
@@ -307,9 +318,14 @@ test('product publication uses form radios saved with the latest product version
 	expect(writes).toEqual([]);
 	await drawer.getByRole('button', { name: '保存资料', exact: true }).click();
 	await expect(page.locator('.el-message--success')).toContainText('商品资料已保存');
+	await expect(page.locator('.el-drawer:visible')).toHaveCount(0);
+	await expect(page.getByRole('row').filter({ hasText: product.name }).getByText('上架', { exact: true })).toBeVisible();
+	expect(listReads - initialReads).toBe(1);
 	expect(writes.map(({ method }) => method)).toEqual(['PATCH', 'PUT']);
 	expect(writes[0].body).not.toHaveProperty('status');
 	expect(writes[1].body).toEqual({ status: 'active', expectedUpdatedAt: '2026-12-14T02:00:01Z' });
+	await page.getByRole('button', { name: '编辑', exact: true }).click();
+	await expect(active).toBeChecked();
 	await drawer
 		.locator('.el-radio__label')
 		.filter({ hasText: /^下架$/ })
@@ -318,7 +334,9 @@ test('product publication uses form radios saved with the latest product version
 	await expect(inactive).toBeChecked();
 	expect(writes).toHaveLength(2);
 	await drawer.getByRole('button', { name: '保存资料', exact: true }).click();
-	await expect(inactive).toBeChecked();
+	await expect(page.locator('.el-drawer:visible')).toHaveCount(0);
+	await expect(page.getByRole('row').filter({ hasText: product.name }).getByText('下架', { exact: true })).toBeVisible();
+	expect(listReads - initialReads).toBe(2);
 	await expect.poll(() => writes.length).toBe(4);
 	expect(writes.map(({ method }) => method)).toEqual(['PATCH', 'PUT', 'PATCH', 'PUT']);
 	expect(writes[2].body).not.toHaveProperty('status');

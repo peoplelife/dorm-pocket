@@ -173,7 +173,7 @@ export default defineComponent({
 			markSaved();
 			ElMessage.success(currentAction === 'start_delivery' ? '配送已开始' : '订单已确认送达');
 			try {
-				if ((await reload()) === false) blocked.add(object.orderId);
+				if (!(await table.value?.refresh())) blocked.add(object.orderId);
 				else blocked.delete(object.orderId);
 			} catch (cause) {
 				blocked.add(object.orderId);

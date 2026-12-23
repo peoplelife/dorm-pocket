@@ -381,8 +381,10 @@ test('order list confirms arrival and refreshes its available actions', async ({
 test('delivery-only staff confirms arrival once and refreshes masked facts without reading orders', async ({ page }) => {
 	let writes = 0;
 	let orderReads = 0;
+	let deliveryReads = 0;
 	const state = await prepare(page, ['delivery:read', 'delivery:complete'], async ({ path, request, json, state }) => {
 		if (path === `/v1/admin/orders/${id}`) orderReads++;
+		if (path === '/v1/admin/deliveries') deliveryReads++;
 		if (path !== `/v1/admin/orders/${id}/delivery/complete`) return false;
 		writes++;
 		expect(request.postDataJSON()).toEqual({});
@@ -408,6 +410,7 @@ test('delivery-only staff confirms arrival once and refreshes masked facts witho
 	await page.goto('/#/delivery/tasks');
 	await expect(page.getByRole('button', { name: '查看订单', exact: true })).toHaveCount(0);
 	await page.getByRole('button', { name: '确认送达', exact: true }).click();
+	const initialReads = deliveryReads;
 	expect(writes).toBe(0);
 	await page.getByRole('button', { name: '确认订单已送达', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -416,6 +419,7 @@ test('delivery-only staff confirms arrival once and refreshes masked facts witho
 	await expect(page.getByRole('button', { name: '确认送达', exact: true })).toHaveCount(0);
 	expect(writes).toBe(1);
 	expect(orderReads).toBe(0);
+	expect(deliveryReads - initialReads).toBe(1);
 });
 
 test('welcome does not request unauthorized todos and real todos carry their filters', async ({ page }) => {

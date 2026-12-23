@@ -154,6 +154,8 @@ export default defineComponent({
 				ElMessage.error('请填写商品名称并选择分类');
 				return;
 			}
+			const editing = !!id.value;
+			let productSaved = false;
 			saving.value = true;
 			try {
 				const { status, ...fields } = model;
@@ -171,17 +173,18 @@ export default defineComponent({
 					apply(created, false);
 					exposes.mode.value = 'edit';
 				}
-				table.value?.refresh();
+				productSaved = true;
 				if (canStatus.value && (status === 'active') !== (product.value!.status === 'active')) {
 					apply(await setProductStatus({ id: id.value, status, expectedUpdatedAt: product.value!.updatedAt }), false);
-					table.value?.refresh();
 				}
 				apply(product.value!);
+				if (editing) exposes.close();
 				ElMessage.success('商品资料已保存');
 			} catch (cause) {
 				// 接口错误由统一请求层提示，保留当前输入。
 			} finally {
 				saving.value = false;
+				if (productSaved) table.value?.refresh();
 			}
 		}
 		function beforeVariantOpen({ row }: TEditorOpenContext<Variant>) {
