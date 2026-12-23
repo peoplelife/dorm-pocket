@@ -26,6 +26,8 @@ class ModuleArchitectureTest {
                         Map.entry("customer_addresses", "address"),
                         Map.entry("categories", "catalog"),
                         Map.entry("products", "catalog"),
+                        Map.entry("customer_carts", "cart"),
+                        Map.entry("cart_items", "cart"),
                         Map.entry("shopping_groups", "group"),
                         Map.entry("shopping_group_members", "group"),
                         Map.entry("shopping_group_items", "group"),
@@ -36,7 +38,7 @@ class ModuleArchitectureTest {
                         Map.entry("refund_transactions", "refund"),
                         Map.entry("deliveries", "delivery"),
                         Map.entry("stock_movements", "inventory"));
-        var writes = Pattern.compile("(?:UPDATE|INSERT INTO|DELETE FROM) ([a-z_]+)");
+        var writes = Pattern.compile("(?:UPDATE (?=[a-z_]+ SET)|INSERT INTO |DELETE FROM )([a-z_]+)");
         List<String> violations = new ArrayList<>();
         Path business = SOURCE.resolve("business");
         try (var files = Files.walk(business)) {

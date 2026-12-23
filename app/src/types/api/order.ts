@@ -48,6 +48,8 @@ export interface OrderConfirmation {
   money: Money
 }
 export type CreateOrderBody = CheckoutRequest & {
+  /** 购物袋结算为true，新建个人订单时扣除本次购买数量；立即购买/拼单省略。 */
+  clearCart?: boolean
   /** 客户备注，最多500字符，可空。 */
   customerNote?: string | null
   /** 用户确认的完整报价。 */

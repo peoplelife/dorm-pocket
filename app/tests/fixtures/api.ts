@@ -51,7 +51,7 @@ export async function installApi(page: Page, authenticated = true, options: { cu
     if (authenticated) localStorage.setItem(key, saved)
   }, { authenticated, key: sessionKey, saved: savedSession(options.customer) })
   type Call = { method: string; path: string; data: unknown; headers: Record<string, string> }
-  const state = { authenticated, smsAvailable: options.smsAvailable ?? false, user: { ...(options.customer ?? user) }, shop: structuredClone(store), products: structuredClone(products), addresses: structuredClone(initialAddresses), orders: [] as Order[], requests: [] as Call[], writes: [] as Call[], submissions: new Map<string, string>(), group: null as GroupBuy | null }
+  const state = { authenticated, smsAvailable: options.smsAvailable ?? false, user: { ...(options.customer ?? user) }, shop: structuredClone(store), products: structuredClone(products), addresses: structuredClone(initialAddresses), cart: [] as { variantId: string; quantity: number; selected: boolean }[], orders: [] as Order[], requests: [] as Call[], writes: [] as Call[], submissions: new Map<string, string>(), group: null as GroupBuy | null }
   let challengeSequence = 0
   const payments = new Map<string, CreatePaymentResponse>()
   await page.route('**/api/v1/**', async (route: Route) => {
@@ -86,6 +86,32 @@ export async function installApi(page: Page, authenticated = true, options: { cu
     }))
     if (path.startsWith('/group-invitations/') && method === 'GET') return reply({ hostNickname: '室友', buildingName: '南苑 6 栋', memberCount: state.group?.memberCount ?? 1, maxMembers: 4, status: 'open', expiresAt: paymentExpiresAt, canJoin: true })
     if (!state.authenticated || req.headers().authorization !== 'Bearer ' + sessionToken) return reply(null, 401, 40101, '请先登录')
+    const cart = () => ({ items: state.cart.map(item => {
+      const product = state.products.find(product => product.variants.some(variant => variant.id === item.variantId))
+      const variant = product?.variants.find(variant => variant.id === item.variantId)
+      return { ...item, productId: product?.id ?? null, productName: product?.name ?? null, variantName: variant?.name ?? null, coverImageUrl: product?.coverImageUrl ?? null, priceCents: variant?.priceCents ?? null, groupPriceCents: variant?.groupPriceCents ?? null, availableQuantity: variant?.availableQuantity ?? 0, availability: variant?.availability ?? 'unavailable' }
+    }) })
+    if (path === '/cart' && method === 'GET') return reply(cart())
+    if (path === '/cart/items' && method === 'POST') {
+      for (const item of data.items) {
+        const current = state.cart.find(row => row.variantId === item.variantId)
+        if (current) current.quantity += item.quantity
+        else state.cart.push({ ...item, selected: true })
+      }
+      return reply(cart())
+    }
+    if (/^\/cart\/items\/\d+$/.test(path) && method === 'PUT') {
+      state.cart.find(item => item.variantId === path.split('/').at(-1))!.quantity = data.quantity
+      return reply(cart())
+    }
+    if (path === '/cart/selection' && method === 'PUT') {
+      for (const item of state.cart) if (data.variantIds.includes(item.variantId)) item.selected = data.selected
+      return reply(cart())
+    }
+    if (path === '/cart/items' && method === 'DELETE') {
+      state.cart = state.cart.filter(item => !data.variantIds.includes(item.variantId))
+      return reply(cart())
+    }
     if (path === '/auth/logout' || path === '/account/password') { state.authenticated = false; return reply(null) }
     if (path === '/account/phone' && method === 'PUT') { state.user.phone = data.phone; return reply(state.user) }
     if (path === '/account/phone' && method === 'PATCH') { state.user.phone = data.phone; state.authenticated = false; return reply(null) }
@@ -128,6 +154,13 @@ export async function installApi(page: Page, authenticated = true, options: { cu
       const order: Order = { id: String(301 + state.orders.length), orderNo: 'ORDER-TEST-301', groupId: priced.groupId, isPayer: true, lifecycleStatus: 'pending_payment', displayStatus: 'pending_payment', paymentStatus: 'unpaid', deliveryStatus: null, refundStatus: 'none', items: priced.items.map((item, index) => ({ ...item, id: String(400 + index) })), money: priced.money, deliveryAddress: priced.deliveryAddress, receivedAmountCents: 0, refundedAmountCents: 0, customerNote: data.customerNote ?? null, etaStart: priced.etaStart, etaEnd: priced.etaEnd, paymentExpiresAt, paidAt: null, completedAt: null, closedAt: null, closeReason: null, createdAt: now, delivery: null, refunds: [], latestPaymentId: null, allowedActions: ['pay', 'cancel'] }
       state.orders.push(order)
       state.submissions.set(call.headers['idempotency-key'], order.id)
+      if (data.mode === 'individual' && data.clearCart) {
+        for (const bought of data.items) {
+          const row = state.cart.find(item => item.variantId === bought.variantId)
+          if (row) row.quantity = Math.max(0, row.quantity - bought.quantity)
+        }
+        state.cart = state.cart.filter(item => item.quantity > 0)
+      }
       return reply(created(order), 201)
     }
     if (path.startsWith('/orders/submissions/')) {

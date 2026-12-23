@@ -17,11 +17,13 @@
 | application-prod.yml            | Java 生产配置，手工填写                               |
 | schema.sql                      | 首次建库和完整表结构的上传副本                        |
 | seed.sql                        | 基础数据和示例数据的上传副本                          |
+| updates/                        | 已有数据库需要执行的增量更新脚本                      |
+| commands/                       | 每次变更对应的执行命令、执行位置和发布顺序              |
 | ../.github/workflows/deploy.yml | 自动检查、构建镜像、发布到服务器                      |
 
 App H5 镜像使用 `./app` 作为构建上下文、`./app/Dockerfile` 作为构建文件，执行 `npm run build:h5:prod`，将 `dist/build/h5` 放入 Nginx 静态目录。各模块的 Dockerfile 和 .dockerignore 均放在对应模块根目录，仅用于构建，服务器运行时不需要它们。
 
-构建文件跟随各自模块维护，`deploy/` 集中维护 Compose、Nginx 和服务器运行参数，并包含初始化 SQL 的上传副本。本地从仓库根目录构建 App H5 时执行 `docker build -f app/Dockerfile -t dorm-pocket/app ./app`，构建上下文仍为 `app/`，与后管、Java 后端和 AI 模块的目录组织方式一致。
+构建文件跟随各自模块维护，`deploy/` 集中维护 Compose、Nginx 和服务器运行参数，并包含完整初始化 SQL 的上传副本与增量更新脚本。完整初始化 SQL 的维护源为 `admin-backend/sql/`，修改后同步本目录对应副本；增量脚本只维护在 `deploy/updates/`。本地从仓库根目录构建 App H5 时执行 `docker build -f app/Dockerfile -t dorm-pocket/app ./app`，构建上下文仍为 `app/`，与后管、Java 后端和 AI 模块的目录组织方式一致。
 
 需要 Docker Engine 和 Docker Compose v2.20+。以下运行命令均在服务器上传后的 `deploy/` 目录、Linux 终端执行。当前生产数据如已存在，应先核对原服务器部署，不能直接用本配置替换原数据库。
 
@@ -36,6 +38,10 @@ deploy/
 ├── application-prod.yml
 ├── schema.sql
 ├── seed.sql
+├── updates/
+│   └── 2026-12-23-01-add-cart.sql
+├── commands/
+│   └── 2026-12-23-01-add-cart.md
 └── README.md
 ```
 
@@ -92,7 +98,7 @@ docker compose --env-file .env -f compose.yaml exec -T mysql \
   < ./seed.sql
 ```
 
-已有库按 [SQL 说明](../admin-backend/sql/README.md) 单独核对，`schema.sql` 不承担升级现有表的功能。Compose、应用启动和流水线都不自动导入这两份 SQL。
+已有库按 [SQL 说明](../admin-backend/sql/README.md) 执行尚未应用的 `updates/` 增量脚本，`schema.sql` 不承担升级现有表的功能。新库通过最新完整结构初始化后，不再执行其中已包含的历史增量。Compose、应用启动和流水线都不自动导入 SQL。
 
 初始化完成后，启动全部服务：
 
@@ -108,6 +114,16 @@ curl --fail http://127.0.0.1:8082/healthz
 两个前端共用 `nginx.conf`，通过各自站点的 `/api/v1/...` 同源请求 Java 的 `/v1/...`，保留 Host 和 Authorization，无需额外配置 CORS；`/public/...` 转发公开上传文件。根健康检查只表示进程可访问，不证明真实支付或短信供应商已接通。
 
 MySQL、Redis 和上传文件使用独立命名卷。更新容器保留数据；不要通过 `docker compose down -v` 更新服务。数据库及上传文件备份需要另外安排。
+
+## 更新已有数据库
+
+新增表、修改字段或索引时，同时维护完整 `schema.sql`，并在 `deploy/updates/` 新增本次增量脚本。增量脚本只放这一个目录，按 `YYYY-MM-DD-序号-说明.sql` 命名；已执行的脚本保留不改，后续变更新增脚本。
+
+每次需要人工执行命令的变更，在 `deploy/commands/` 放对应说明文档，使用相同日期、序号和用途命名，扩展名为 `.md`。文档写明上传哪些文件、命令在哪台电脑或服务器执行、执行顺序及成功结果。
+
+发布时手动把本次需要的脚本上传到服务器 `deploy/updates/`，按顺序执行本环境尚未应用的脚本，每份仅执行一次并记入发布记录，再批准程序部署。当前流水线不会上传或执行 SQL。
+
+本次 [2026-12-23-01-add-cart.sql](updates/2026-12-23-01-add-cart.sql) 用于已有旧版库，创建 `customer_carts`、`cart_items`；不需重新导入 `schema.sql` 或 `seed.sql`。具体命令见 [购物袋上线执行命令](commands/2026-12-23-01-add-cart.md)，通用规则见 [部署步骤第14步](部署步骤.md#14-更新已有数据库)。
 
 ## 接入 GitHub Actions
 

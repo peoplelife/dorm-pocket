@@ -1,5 +1,7 @@
 package com.dorm.business.order.service;
 
+import com.dorm.business.cart.model.CartModels;
+import com.dorm.business.cart.service.CartService;
 import com.dorm.business.error.BusinessException;
 import com.dorm.business.error.BusinessFailure;
 import com.dorm.business.group.service.GroupLifecycleService;
@@ -41,6 +43,7 @@ public class OrderService {
     private final PaymentService payments;
     private final InventoryService inventory;
     private final GroupLifecycleService groups;
+    private final CartService carts;
     private final TransactionTemplate writes;
 
     public OrderService(
@@ -50,6 +53,7 @@ public class OrderService {
             PaymentService payments,
             InventoryService inventory,
             GroupLifecycleService groups,
+            CartService carts,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
         this.shop = shop;
@@ -57,6 +61,7 @@ public class OrderService {
         this.payments = payments;
         this.inventory = inventory;
         this.groups = groups;
+        this.carts = carts;
         this.writes = new TransactionTemplate(transactions);
         this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -226,6 +231,11 @@ public class OrderService {
                         var existing = mapper.submission(customer, submission);
                         if (existing != null) return new Creation(created(existing), false);
                         if (input == null) throw BusinessException.field("body", "请提交购买信息");
+                        if (Boolean.TRUE.equals(input.clearCart())) {
+                            if (!"individual".equals(input.mode()))
+                                throw BusinessException.field("clearCart", "拼单订单不能扣减个人购物袋");
+                            carts.lock(customer);
+                        }
                         String note =
                                 input.customerNote() == null ? null : input.customerNote().strip();
                         if (note != null && note.length() > 500)
@@ -288,6 +298,10 @@ public class OrderService {
                         for (var item : quote.items()) mapper.insertItem(row.id, item, timestamp);
                         inventory.reserve(row.id, "customer:" + customer);
                         if (row.groupId != null) groups.lockForOrder(row.groupId, timestamp);
+                        if (Boolean.TRUE.equals(input.clearCart()))
+                            carts.consume(customer, quote.items().stream()
+                                    .map(item -> new CartModels.ItemInput(item.variantId(), item.quantity()))
+                                    .toList());
                         return new Creation(created(mapper.order(row.id)), true);
                     });
         } catch (DuplicateKeyException | BusinessException failure) {

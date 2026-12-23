@@ -7,7 +7,7 @@ npm ci
 npm run dev:h5
 ```
 
-用户端直接使用 [admin-backend 的38个App接口](../admin-backend/docs/app-api.md)，字段与类型遵循 [新接口设计2.7](../docs/design/app-backend/接口设计.md) 及实际 App Controller/DTO。请求层不转换旧字段或旧响应，旧 `backend/` 工程已删除。
+用户端直接使用 [admin-backend 的43个App接口](../admin-backend/docs/app-api.md)，字段与类型遵循 [新接口设计2.8](../docs/design/app-backend/接口设计.md) 及实际 App Controller/DTO。请求层不转换旧字段或旧响应，旧 `backend/` 工程已删除。
 
 先按后端说明配置并启动 `admin-backend/`，默认端口3000。H5请求同源 `/api/v1/app`，开发代理去掉 `/api` 后转发至 `http://localhost:3000/v1/app`，保留原始Host（含端口）使其与Origin一致。生产站点也须将 `/api/v1/app/**` 转发为后端 `/v1/app/**`，保留Host、Authorization、Content-Type、X-Client-Type、Idempotency-Key等请求头；Nginx可用`proxy_set_header Host $http_host`。若网关必须改写Host，则在后端所选环境YAML的`dorm.app.allowed-origins`填写实际前端来源，避免登录POST被CORS拒绝。
 
@@ -47,7 +47,7 @@ HBuilderX导入含package.json的 `app/`。先运行对应CLI命令生成目标�
 ## 请求和认证
 
 - `src/types/api/` 定义全部新DTO及逐字段中文说明；ID与团版本使用字符串、金额整数分、时间UTC。
-- `src/api/` 封装38个接口，包括短信、支付和退款。统一校验数字 `Result(code,data,message,success,traceId,timestamp,details)` 并解包data，不回退旧响应。有效外层timestamp校准 `serverNow()`，供团倒计时使用。
+- `src/api/` 封装43个接口，包括短信、支付和退款。统一校验数字 `Result(code,data,message,success,traceId,timestamp,details)` 并解包data，不回退旧响应。有效外层timestamp校准 `serverNow()`，供团倒计时使用。
 - H5、iOS、Android统一发送 `Authorization: Bearer <sessionToken>`，匿名不发空头，不启用cookie凭证，不获取CSRF。X-Client-Type由请求层确定为h5/ios/android，原生按实际系统信息判端。
 - 接口失败由请求层Toast展示message（无图标、3秒、无遮罩）。`ApiError` 保留HTTP状态、数字业务码、traceId、details及Retry-After；网络与格式错误使用本地标识。HTML不显示为业务内容。页面不重复提示同一错误，不显示通用重试按钮。
 - 请求默认显示全局加载弹窗，并发全部结束后关闭；`loading:false` 只取消该请求的加载，不改变错误反馈或其他计数。首页读取使用骨架屏，后台支付查询可静默加载。
@@ -59,11 +59,11 @@ HBuilderX导入含package.json的 `app/`。先运行对应CLI命令生成目标�
 
 ## 下单、支付和页面
 
-商品、购物袋与团详情直接使用variantId、defaultVariant、customerId、groupId等新字段。楼栋/房间由用户填写，不读取配送位置白名单。店铺全天开放；canOrder表示经营配置与当前端支付能力是否齐备。
+商品、购物袋与团详情直接使用variantId、defaultVariant、customerId、groupId等新字段。购物袋通过CA01～CA05按客户保存到服务端，Pinia仅缓存条目及当前规格信息；加购、改量、勾选和删除成功后回填完整快照。退出/换账号清缓存，不调用删除购物袋；再次登录读取本人购物袋。立即购买和拼单不扣普通袋，加购不占库存。楼栋/房间由用户填写，不读取配送位置白名单。店铺全天开放；canOrder表示经营配置与当前端支付能力是否齐备。
 
 报价使用 `POST /checkout/quote`；下单提交已确认的groupVersion、逐行数量/单价及四项金额。服务端独立重算，价格变化后由用户重新确认。无地址时展示本地清单与备注，选址后报价；团单使用建团地址快照。
 
-仅订单产生submissionKey，经Idempotency-Key请求头发送。按环境、API地址及客户隔离保存原正文/UUID，超时或断网先查 `GET /orders/submissions/{submissionKey}`。found读取原单；not_found继续保留原键/原正文，由用户继续原提交，不自动换键或替换新报价。成功清理磁盘记录，实例仍保留原正文供清理购物袋；退出保留隔离的未决提交，不跨环境或账号恢复。
+仅订单产生submissionKey，经Idempotency-Key请求头发送。按环境、API地址及客户隔离保存原正文/UUID，超时或断网先查 `GET /orders/submissions/{submissionKey}`。found读取原单；not_found继续保留原键/原正文，由用户继续原提交，不自动换键或替换新报价。成功清理磁盘记录，实例仍保留原正文供订单恢复；购物袋订单正文保留clearCart=true，由后端仅在新单事务扣减本次数量，前端读取购物袋快照；退出保留隔离的未决提交，不跨环境或账号恢复。
 
 服务端明确以40901拒绝旧价格、40903拒绝旧团版本时，页面只读取最新报价供用户再次确认，不自动重新下单；团已有订单时打开原单。支付创建超时或40907表示可能已有未决支付，读取原订单及支付状态；退款40908读取原退款申请，不自动重复申请或收款。
 
@@ -99,6 +99,6 @@ npm run build:h5:dev
 npm run build:app:dev
 ```
 
-单元回归覆盖数字包装、三端Bearer、会话v2恢复/清理、旧请求版本隔离、38条方法/路径/正文及原提交键恢复。`npm run test:e2e` 使用独立接口夹具验证页面；可执行 `npx playwright install chromium` 安装浏览器，或将PLAYWRIGHT_CHANNEL设为已安装渠道。夹具通过不等于真实供应商或订单全流程通过。
+单元回归覆盖数字包装、三端Bearer、会话v2恢复/清理、旧请求版本隔离、App方法/路径/正文及原提交键恢复。`npm run test:e2e` 使用独立接口夹具验证页面；可执行 `npx playwright install chromium` 安装浏览器，或将PLAYWRIGHT_CHANNEL设为已安装渠道。夹具通过不等于真实供应商或订单全流程通过。
 
 App已移除自写的原生启动图适配插件，保留 manifest.json 中的启动图配置；Android 使用 uni-app 默认启动图处理，iOS 继续使用 Storyboard。修改原生图标或启动图后需重新打包安装。资源构建不等于iOS/Android真机验证；还需检查会话缓存的杀进程恢复、退出后重启、网络失败。缺少真实短信/支付凭证与设备时，不宣称完整交易或三端真机验收通过。

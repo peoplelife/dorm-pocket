@@ -57,7 +57,7 @@ admin-backend/
     │   │   │   │   ├── security/          # JWT、AdminPermissionService、限流与拦截器
     │   │   │   │   └── config/            # AdminSecurityConfiguration、GitHub、UploadProperties
     │   │   │   ├── app/
-    │   │   │   │   ├── controller/        # account/shop/address/catalog/group/order/payment/refund
+    │   │   │   │   ├── controller/        # account/shop/address/catalog/cart/group/order/payment/refund
     │   │   │   │   ├── service/           # 相同功能的薄入口编排
     │   │   │   │   ├── dto/
     │   │   │   │   ├── converter/         # order/payment/refund
@@ -76,6 +76,7 @@ admin-backend/
     │   │       ├── address/               # entity/mapper/model/service
     │   │       ├── catalog/               # mapper/model/service
     │   │       ├── group/                 # entity/mapper/model/service
+    │   │       ├── cart/                  # entity/mapper/model/service：本人购物袋与订单消费
     │   │       ├── order/                 # entity/job/mapper/model/service
     │   │       ├── inventory/             # mapper/model/service
     │   │       ├── payment/               # config/entity/gateway/job/mapper/model/service
@@ -93,7 +94,7 @@ admin-backend/
 
 当前 Mapper 使用注解 SQL，没有为迁移创建 Mapper XML 目录；后续确需 XML 时按模块/领域归属组织并同步 namespace。后台/AI 沿用 common/exception 的兼容处理，未创建无实现的 admin/error、ai/error。
 
-数据库结构与基础数据统一维护在工程根 `sql/schema.sql` 和 `sql/seed.sql`，分别负责建库及24张完整表、全部种子；执行条件见[SQL说明](../sql/README.md)。应用资源中不保留生产迁移目录，启动不建表或改表。
+完整数据库结构与基础数据统一维护在工程根 `sql/schema.sql` 和 `sql/seed.sql`，分别负责建库及26张完整表、全部种子。已有库增量脚本统一维护在仓库 [deploy/updates/](../../deploy/updates/)，按日期、序号命名；执行条件见[SQL说明](../sql/README.md)。应用资源中不保留自动迁移脚本，启动不建表或改表。
 
 **模块内统一采用 `模块 / 层 / 功能`：** 如 `modules/app/controller/order`、`modules/app/service/order`、`modules/app/dto/order`。不再混用 `modules/app/order/controller`。共享业务统一采用 `business / 领域 / 层`，如 `business/order/service`；这是共享领域和入口模块的职责区别。
 
@@ -177,7 +178,7 @@ PaymentService 编排上述领域入口及库存实扣；RefundService 继续通
 - 数据库原子更新与库存流水在同一事务；渠道网络调用移出长事务，后续根据可靠查询/通知推进状态。仅订单保留既定 submission_key，不借重构重新增加请求摘要或通用幂等键。
 - GroupLifecycleService、OrderLifecycleService、SystemRefundService 及 DeliveryService 的 prepare/statusForRefund/stopForRefund 操作使用 `Propagation.MANDATORY`，加入调用方已开启的同一事务。调用方先按原顺序持有相关团、订单、支付/退款锁，再调用对应生命周期操作；原 SQL、条件更新和锁顺序保持，不另起事务或重排锁。
 - InventoryMapper 对 `orders.inventory_status` 的更新与规格余额、stock_movements 同属库存事务；这是按字段职责保留的跨表更新，与 catalog/inventory 共同使用 product_variants 的边界一致，不按表名机械搬到其他领域。
-- 当前数据库只维护 `sql/schema.sql` 和 `sql/seed.sql`，不使用Flyway依赖、配置、生产迁移目录或SQL组合生成器。结构变更同步完整建表源，种子重跑保留已有密码、授权、商品资料、库存与流水；已有库须单独核对差异，不由启动过程自动升级，不在代码调整时顺带操作业务库。
+- 数据库完整初始化维护 `sql/schema.sql` 和 `sql/seed.sql`；结构变更同步完整建表源及仓库 `deploy/updates/` 增量脚本，已有库发布前按顺序手工执行尚未执行的脚本。不使用Flyway或SQL组合生成器，应用启动和流水线不自动升级数据库。种子重跑保留已有密码、授权、商品资料、库存与流水，不在代码调整时顺带操作业务库。
 
 ### 5.3 异常与接口契约
 

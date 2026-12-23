@@ -57,7 +57,7 @@ class FulfilmentManagementMySqlTest {
                 delivery, new SystemRefundService(db.mapper(RefundMapper.class)), db.transactions);
         refunds = new RefundService(db.mapper(RefundMapper.class), new PaymentAccountingService(db.mapper(PaymentMapper.class)),
                 gateway, delivery, lifecycle, db.transactions);
-        orders = new OrderService(db.mapper(OrderMapper.class), mock(ShopService.class), gateway, payments, inventory, groups, db.transactions);
+        orders = new OrderService(db.mapper(OrderMapper.class), mock(ShopService.class), gateway, payments, inventory, groups, mock(com.dorm.business.cart.service.CartService.class), db.transactions);
         db.jdbc.update("INSERT INTO customers(id,phone,nickname,status,created_at,updated_at) VALUES(1,'13800000001','测试客户','active',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
         db.jdbc.update("INSERT INTO categories(id,name,created_at,updated_at) VALUES(1,'零食',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
         db.jdbc.update("INSERT INTO products(id,category_id,name,cover_image_url,status,created_at,updated_at) VALUES(1,1,'当前商品','https://example.test/current.png','active',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");

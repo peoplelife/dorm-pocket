@@ -81,6 +81,7 @@ public final class MySqlTestSupport implements AutoCloseable {
                     "shop",
                     "address",
                     "catalog",
+                    "cart",
                     "group",
                     "order",
                     "inventory",
