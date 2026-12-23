@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import UiButton from '@/components/UiButton.vue'
+import UiCheckbox from '@/components/UiCheckbox.vue'
+import UiInput from '@/components/UiInput.vue'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { sendSmsCode } from '@/api/auth'
 import { ApiError, showError } from '@/api/request'
@@ -130,37 +132,35 @@ async function submit() {
           <UiButton v-if="!smsUnavailable" class="text-button" :class="{ 'auth-mode': smsMode }" @click="loginMode = 'sms'; error = ''">手机验证码登录</UiButton>
         </view>
         <template v-if="smsMode">
-          <view class="field"><text class="field-label">手机号</text><view class="field-box"><input v-model="phone" type="tel" aria-label="手机号" placeholder="请输入11位手机号" maxlength="11" /></view></view>
-          <view class="field"><text class="field-label">验证码</text><view class="field-box"><input v-model="code" type="number" aria-label="验证码" placeholder="请输入6位验证码" maxlength="6" /><UiButton class="text-button" :disabled="sending || cooldown > 0" @click="sendCode">{{ cooldown ? cooldown + '秒后重发' : '获取验证码' }}</UiButton></view></view>
+          <view class="field"><text class="field-label">手机号</text><UiInput v-model="phone" class="auth-input" type="tel" aria-label="手机号" placeholder="请输入11位手机号" maxlength="11" font-size="13" /></view>
+          <view class="field"><text class="field-label">验证码</text><UiInput v-model="code" class="auth-input" type="number" aria-label="验证码" placeholder="请输入6位验证码" maxlength="6" font-size="13"><template #suffix><UiButton class="text-button" :disabled="sending || cooldown > 0" @click="sendCode">{{ cooldown ? cooldown + '秒后重发' : '获取验证码' }}</UiButton></template></UiInput></view>
           <text class="muted label">未注册的手机号验证后会自动创建账号。</text>
         </template>
         <template v-else>
         <view class="field">
           <text class="field-label">账号</text>
-          <view class="field-box"><input v-model="username" aria-label="账号" placeholder="4–32 位字母、数字或下划线" maxlength="32" /></view>
+          <UiInput v-model="username" class="auth-input" aria-label="账号" placeholder="4–32 位字母、数字或下划线" maxlength="32" font-size="13" />
         </view>
         <view v-if="registering" class="field">
           <text class="field-label">昵称</text>
-          <view class="field-box"><input v-model="nickname" aria-label="昵称" placeholder="给自己取一个昵称" maxlength="64" /></view>
+          <UiInput v-model="nickname" class="auth-input" aria-label="昵称" placeholder="给自己取一个昵称" maxlength="64" font-size="13" />
         </view>
         <view class="field">
           <text class="field-label">{{ registering ? '设置密码' : '密码' }}</text>
-          <view class="field-box">
-            <input v-model="password" aria-label="密码" :password="!showPassword" :placeholder="registering ? '15–128 个字符，支持中文和空格' : '请输入密码'" maxlength="-1" @confirm="!registering && submit()" />
-            <UiButton class="text-button reveal" :aria-label="showPassword ? '隐藏密码' : '显示密码'" @click="showPassword = !showPassword">{{ showPassword ? '隐藏' : '显示' }}</UiButton>
-          </view>
+          <UiInput v-model="password" class="auth-input" aria-label="密码" :password="!showPassword" :placeholder="registering ? '15–128 个字符，支持中文和空格' : '请输入密码'" maxlength="-1" font-size="13" @confirm="!registering && submit()">
+            <template #suffix><UiButton class="text-button reveal" :aria-label="showPassword ? '隐藏密码' : '显示密码'" @click="showPassword = !showPassword">{{ showPassword ? '隐藏' : '显示' }}</UiButton></template>
+          </UiInput>
         </view>
         <view v-if="registering" class="field">
           <text class="field-label">确认密码</text>
-          <view class="field-box">
-            <input v-model="confirmPassword" aria-label="确认密码" :password="!showConfirmPassword" placeholder="请再次输入密码" maxlength="-1" @confirm="submit" />
-            <UiButton class="text-button reveal" :aria-label="showConfirmPassword ? '隐藏确认密码' : '显示确认密码'" @click="showConfirmPassword = !showConfirmPassword">{{ showConfirmPassword ? '隐藏' : '显示' }}</UiButton>
-          </view>
+          <UiInput v-model="confirmPassword" class="auth-input" aria-label="确认密码" :password="!showConfirmPassword" placeholder="请再次输入密码" maxlength="-1" font-size="13" @confirm="submit">
+            <template #suffix><UiButton class="text-button reveal" :aria-label="showConfirmPassword ? '隐藏确认密码' : '显示确认密码'" @click="showConfirmPassword = !showConfirmPassword">{{ showConfirmPassword ? '隐藏' : '显示' }}</UiButton></template>
+          </UiInput>
         </view>
         </template>
         <UiButton v-if="!registering && !smsMode" class="text-button forgot-password" @click="openPage('settings/reset-password')">忘记密码？</UiButton>
         <view v-if="registering || smsMode" class="consent">
-          <UiButton class="consent-toggle" :aria-pressed="accepted" @click="accepted = !accepted"><text class="check" :class="{ accepted }">{{ accepted ? '✓' : '' }}</text><text>我已阅读并同意</text></UiButton>
+          <UiCheckbox v-model:checked="accepted" class="consent-toggle" name="accepted-terms" shape="square" label="我已阅读并同意" :size="16" :icon-size="12" :label-size="11" active-color="#234d34" inactive-color="#a4b09d" label-color="#234d34" aria-label="我已阅读并同意" />
           <UiButton class="text-button" @click="showPreview('用户协议', shop.store?.userAgreementUrl || '协议链接尚未配置，请联系经营者确认。')">《用户协议》</UiButton>
           <UiButton class="text-button" @click="showPreview('隐私政策', shop.store?.privacyPolicyUrl || '政策链接尚未配置，请联系经营者确认。')">《隐私政策》</UiButton>
         </view>
@@ -183,16 +183,12 @@ async function submit() {
 .auth-mode { width: fit-content; border-bottom: 3px solid theme.$color-primary; color: theme.$color-primary; padding-bottom: 4px; font-size: 17px; font-weight: 700; }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field-label { font-size: 13px; }
-.field-box { display: flex; align-items: center; min-height: 50px; padding: 0 12px 0 16px; gap: 4px; border: 1px solid theme.$color-border; border-radius: 14px; background: white; }
-.field-box:focus-within { border-color: theme.$color-primary; }
-.field-box input { min-width: 0; flex: 1; min-height: 46px; font-size: 13px; }
+.auth-input { min-height: 50px; padding: 0 12px 0 16px; border-radius: 14px; background: white; }
 .reveal { flex: none; }
 .forgot-password { align-self: flex-end; margin-top: -8px; min-height: 32px; }
 .consent { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.consent-toggle { display: flex; align-items: center; gap: 7px; min-height: 41px; font-size: 11px; color: theme.$color-primary; }
+.consent-toggle { min-height: 41px; margin: 0; }
 .consent > .text-button { font-size: 11px; min-height: 41px; }
-.check { display: inline-grid; place-items: center; border: 1px solid #A4B09D; border-radius: 4px; background: white; width: 16px; height: 16px; }
-.check.accepted { color: white; background: theme.$color-primary; border-color: theme.$color-primary; }
 .error { color: theme.$color-error; font-size: 12px; }
 .auth-submit { width: 100%; min-height: 50px; }
 .switch-mode { display: flex; margin: 12px auto 18px; }

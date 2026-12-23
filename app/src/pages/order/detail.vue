@@ -5,6 +5,7 @@ import { onLoad, onShow, onHide } from '@dcloudio/uni-app'
 import AppHeader from '@/components/AppHeader.vue'
 import PageShell from '@/components/PageShell.vue'
 import UiButton from '@/components/UiButton.vue'
+import UiTextarea from '@/components/UiTextarea.vue'
 import ActionBar from '@/components/ActionBar.vue'
 import OrderLine from '@/components/OrderLine.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -247,7 +248,7 @@ onBeforeUnmount(stop)
           <text v-if="order.delivery.deliveredAt" class="label">送达时间 {{ dateTime(order.delivery.deliveredAt) }}</text>
         </view>
         <view v-if="order.isPayer && order.allowedActions.includes('request_refund')" class="surface panel stack">
-          <textarea v-model="refundReason" class="refund-reason" aria-label="退款原因" placeholder="请填写退款原因" maxlength="500" auto-height />
+          <UiTextarea v-model="refundReason" appearance="plain" class="refund-reason" aria-label="退款原因" placeholder="请填写退款原因" maxlength="500" auto-height :height="20" />
           <UiButton class="soft-button" :disabled="acting || loading" @click="requestRefund">申请退款</UiButton>
         </view>
         <view v-if="refund" class="surface panel stack">

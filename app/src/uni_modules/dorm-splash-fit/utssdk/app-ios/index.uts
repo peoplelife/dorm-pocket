@@ -1,2 +1,0 @@
-// iOS 已使用 Storyboard 的 scaleAspectFill，无需覆盖原生启动布局。
-export function prepareSplashFit(): void {}

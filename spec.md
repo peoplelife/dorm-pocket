@@ -2,8 +2,8 @@
 
 | 项目 | 约定 |
 |---|---|
-| 版本 | 0.68 |
-| 日期 | 2026-12-22 |
+| 版本 | 0.70 |
+| 日期 | 2026-12-23 |
 | 当前阶段 | App已接入新后端38接口；经营后台P0十八页及37接口已实现，验证和启用边界见交付记录；真实渠道、P1分析和实际库升级另行执行 |
 | 仓库名称 | dorm-pocket |
 | 用户端目录 | app |
@@ -63,7 +63,7 @@ dev、test、prod的`dorm.jobs.enabled`统一为true，启用订单超时处理�
 |---|---|---|
 | 用户端 | uni-app + Vue 3 + TypeScript | 复用 H5、iOS、Android 的页面和业务逻辑 |
 | 状态管理 | Pinia | 保存页面共享状态，不作为价格和库存的可信来源 |
-| UI 与样式 | uni-app 基础组件、按需 uni-ui、SCSS | 还原参考图的暖白、深绿和青柠绿视觉 |
+| UI 与样式 | uview-plus 3.4.43 主库、@dcloudio/uni-ui 1.5.12 补充、SCSS | 基础控件复用组件库，保留参考图的暖白、深绿和青柠绿视觉及业务组件 |
 | 后端 | Java 21 LTS + Spring Boot | 单个 Maven 工程、单体服务 |
 | Web | Spring Web MVC + Jakarta Validation | REST 接口、请求参数校验 |
 | 用户端认证 | Spring Security + 数据库会话 | 账号密码/手机验证码两种登录，三端统一Bearer；新号自动注册，复用同一客户，不切换后台JWT |
@@ -212,7 +212,11 @@ App已直接接入新后端 `/v1/app`；数据库两份SQL初始化、环境配�
 - 前端不硬编码密钥，不用普通本地存储保存 App 登录凭证。
 - 页面包含需要的加载、空态、错误、禁用和重复提交控制；完整视觉跟随用户提供的参考图。
 
-基础主题来自 [Figma 设计](https://www.figma.com/design/xOtx2rF8KYQnA6f1Wul5Wy/Untitled?node-id=1-2&m=dev)。[tokens.scss](./app/src/styles/tokens.scss) 统一保存颜色、字号、间距和圆角，[uni.scss](./app/src/uni.scss) 映射 uni-app 变量。页面和组件可通过 Sass `@use` 引入共享变量。
+基础控件由公共组件封装 uview-plus，页面统一引用 `UiInput`、`UiTextarea`、`UiSearch`、`UiCheckbox`、`UiSwitch`、`UiProgress` 及已有 `UiButton`、`SearchBar`、`QuantityStepper`、`BottomSheet`。封装统一主题、聚焦、禁用、键盘操作与属性事件转发，页面仅保留业务数据、事件及必要外观差异，不重复编写基础皮肤。uni-ui 按需补充；[pages.json](./app/src/pages.json) 的 easycom 解析库内部 `up-*`、`u-*` 和 `uni-*`。商品卡、地址卡、页面外壳等业务组件及现有素材继续复用。
+
+基础主题来自 [Figma 设计](https://www.figma.com/design/xOtx2rF8KYQnA6f1Wul5Wy/Untitled?node-id=1-2&m=dev)。[tokens.scss](./app/src/styles/tokens.scss) 是唯一配色来源，同时保存字号、间距和圆角；[uni.scss](./app/src/uni.scss) 映射 uni-app 与 uview-plus 的 Sass 变量，[ui-theme.module.scss](./app/src/styles/ui-theme.module.scss) 导出颜色供 [config/ui.ts](./app/src/config/ui.ts) 配置组件默认 props。页面和组件可通过 Sass `@use` 引入共享变量。
+
+公共 `UiButton.vue` 内部使用 `up-button`；`BottomSheet.vue` 使用 `up-overlay` 与 `up-transition`，保留进场280ms、退场220ms、头部插槽和安全区样式，动画生命周期交由组件库管理。输入封装在内部使用 `v-input-label`，仅在 H5 将 `aria-label` 转发至实际 input/textarea；聚焦效果集中在 [control.scss](./app/src/styles/control.scss)。`UiInput` 的 prefix/suffix 插槽承载图标及附属按钮，`UiTextarea` 支持文字对齐/字号/行高；业务事件和校验留在原页面或业务组件。
 
 需要顶部吸顶的页面将 `AppHeader` 放入 `PageShell` 的 `#header` 插槽。导航栏和顶部安全区共用底色，默认暖白；页面可用 `header-background` 覆盖，例如商品详情的浅米色。
 
@@ -382,7 +386,7 @@ App参数绑定及JSON解析失败在后端控制台记录HTTP方法、路由模
 - Spring Boot后端读取对应profile的YAML，不读取前端.env；README写明填写位置与切换命令。
 - 开发、测试和生产统一使用数据库名称 `dorm_pocket`。各环境使用独立 MySQL 实例，以主机、端口及凭证区分。
 - Maven Wrapper、Maven 依赖和 npm lock 文件纳入版本控制；忽略 node_modules、dist、unpackage、target、日志和本地敏感配置。
-- App 原生启动页适配模块 `dorm-splash-fit` 包含 UTS 与原生 Kotlin 混编，使用 HBuilderX 4.25+ 且与当前 uni-app 编译器兼容的版本；CLI 额外锁定匹配版本的 `@dcloudio/uni-uts-v1`。添加或修改原生模块后重新制作自定义调试基座/云打包，普通标准基座不能直接验证该模块。
+- App 不再使用自写原生启动图适配插件；启动图资源和 manifest.json 配置保留，Android 使用 uni-app 默认处理，iOS 使用 Storyboard。修改原生图标或启动图后须重新打包安装；不同 Android 屏幕比例下的显示以真机为准。
 - 后续部署采用 Docker Compose；生产连接与备份策略在部署任务中定义，本轮不生成服务。
 - 短信发送及验证码登录的Redis校验或限流失败时受控拒绝，不影响账号密码注册和登录。
 
@@ -516,3 +520,5 @@ App参数绑定及JSON解析失败在后端控制台记录HTTP方法、路由模
 | 0.66 | 2026-12-15 | 实施P0经营后台接口与页面，新增受控库存和经营交易操作、实时权限与审计、V2/V3结构及保留撤权的角色菜单；明确24表初始化和真实库升级边界 |
 | 0.67 | 2026-12-15 | 当前后端数据库统一为schema.sql建库及24表、seed.sql全部种子；移除分段/组合SQL与生成器、Flyway依赖配置和生产迁移目录；重跑保留密码、授权及商品库存，旧backend历史工程不变，未连接业务库 |
 | 0.68 | 2026-12-22 | 用户端三端统一通过uni同步存储API保存v2会话快照，原生改用普通本地缓存并移除专用安全存储插件；保留环境/API隔离、Bearer数据库会话、恢复和清理规则，以及启动页所需UTS模块与构建依赖 |
+| 0.69 | 2026-12-23 | App基础UI采用uview-plus主库与uni-ui补充，统一easycom、Sass与运行时主题；公共按钮和底部弹层复用库控件，保留现有业务组件、素材与交互 |
+| 0.70 | 2026-12-23 | 按用户要求移除自写原生启动图适配插件、入口调用及直接UTS构建依赖，保留启动图资源和平台配置 |

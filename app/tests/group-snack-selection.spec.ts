@@ -83,7 +83,7 @@ test('group snack picker prevents adding beyond the available stock', async ({ p
   await page.getByRole('button', { name: '加购我的零食', exact: true }).click()
   await page.getByRole('button', { name: '增加咔滋原切薯片', exact: true }).click()
 
-  await expect(page.locator('.quantity-value')).toHaveText('1')
+  await expect(page.locator('.snack-card .stepper .quantity')).toHaveText('1')
   await expect(page.getByRole('button', { name: '增加咔滋原切薯片', exact: true })).toBeDisabled()
 })
 

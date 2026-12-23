@@ -51,10 +51,11 @@ function onKeydown(event: KeyboardEvent) {
     </view>
     <view class="password-entry">
       <view class="password-boxes" role="group" aria-label="六位支付密码" tabindex="0">
-        <view v-for="index in 6" :key="index" class="password-box" :class="{ active: !confirming && password.length === index - 1, filled: password.length >= index }" aria-hidden="true">
-          <view v-if="password.length >= index" class="password-dot" />
-          <view v-else-if="!confirming && password.length === index - 1" class="password-cursor" />
-        </view>
+        <up-code-input
+          class="password-code" :class="!confirming && password.length < 6 ? 'active-' + password.length : ''"
+          :model-value="password" :maxlength="6" dot disabled-keyboard :focus="false"
+          :size="48" :space="4" border-color="transparent" color="#09361f" aria-hidden="true"
+        />
       </view>
       <view class="password-help">
         <view v-if="confirming" class="password-status" role="status"><image src="/static/icons/payment-loading.svg" class="payment-spinner" mode="aspectFit" aria-hidden="true" /><text>支付中…</text></view>
@@ -83,11 +84,17 @@ function onKeydown(event: KeyboardEvent) {
 .payment-method-pill { display: flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; margin-top: 2px; padding: 3px 12px; border-radius: 999px; background: #bfeecb; color: #09361f; font-size: 12px; line-height: 18px; text-align: center; }
 .payment-method-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #09361f; }
 .password-entry { padding: 0 40px; }
-.password-boxes { display: flex; justify-content: center; gap: 4px; }
-.password-box { position: relative; display: flex; align-items: center; justify-content: center; flex: 1; min-width: 0; max-width: 48px; height: 48px; border: 2px solid transparent; border-radius: 10px; background: #f3f4f0; }
-.password-box.active { border-color: #09361f; background: white; }
-.password-dot { width: 13px; height: 13px; border-radius: 50%; background: #1a1c1a; }
-.password-cursor { width: 2px; height: 22px; background: #09361f; }
+.password-boxes { display: flex; justify-content: center; }
+.password-code { flex: 1; min-width: 0; justify-content: center; }
+.password-code :deep(.u-code-input__item) { flex: 1; min-width: 0; max-width: 48px; border-radius: 10px; background: #f3f4f0; }
+.password-code :deep(.u-code-input__item__dot) { width: 13px; height: 13px; background: #1a1c1a; }
+@for $index from 0 through 5 {
+  .password-code.active-#{$index} :deep(.u-code-input__item:nth-child(#{$index + 1})) {
+    background: white;
+    box-shadow: inset 0 0 0 2px #09361f;
+    &::after { content: ''; position: absolute; width: 2px; height: 22px; background: #09361f; }
+  }
+}
 .password-help { display: flex; align-items: center; justify-content: center; min-height: 48px; font-size: 14px; line-height: 20px; }
 .password-status { display: flex; align-items: center; gap: 8px; color: theme.$color-text-secondary; }
 .payment-spinner { width: 16px; height: 16px; animation: payment-spin 1s linear infinite; }

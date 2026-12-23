@@ -83,7 +83,7 @@ onLoad((params) => {
 .category-page { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
 .category-page :deep(.page-content) { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .category-page :deep(.page-dock) { flex: none; }
-.search-wrap { flex: none; padding-bottom: 18px; }
+.search-wrap { flex: none; padding-top: 2px; padding-bottom: 18px; }
 .catalog { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(75px, 25%) minmax(0, 1fr); }
 .sidebar { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: stretch; gap: 16px; background: theme.$color-input-fill; padding: 8px 9px; }
 .sidebar button { flex: none; display: flex; align-items: center; min-height: 48px; text-align: left; padding: 6px 9px; font-size: 12px; color: theme.$color-text-secondary; }

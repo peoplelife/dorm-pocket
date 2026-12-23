@@ -4,6 +4,7 @@ import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { ApiError, showError } from '@/api/request'
 import PageShell from '@/components/PageShell.vue'
 import UiButton from '@/components/UiButton.vue'
+import UiInput from '@/components/UiInput.vue'
 import { useSessionStore } from '@/stores/session'
 import SettingsHeader from './components/SettingsHeader.vue'
 import PasswordField from './components/PasswordField.vue'
@@ -51,7 +52,7 @@ async function submit() {
     <template #header><SettingsHeader title="重置密码" icon="/static/settings/reset-back.svg" /></template>
     <view class="settings-main reset-main">
       <view class="form-card">
-        <view class="form-field"><text class="field-label">手机号</text><input v-model="phone" class="text-input" type="tel" aria-label="手机号" placeholder="请输入绑定的手机号" :maxlength="11" :disabled="busy" /></view>
+        <view class="form-field"><text class="field-label">手机号</text><UiInput v-model="phone" class="text-input" type="tel" aria-label="手机号" placeholder="请输入绑定的手机号" :maxlength="11" :disabled="busy" /></view>
         <SmsCodeField v-model="code" :cooldown="cooldown" :sending="sending" :disabled="busy" @send="sms.send" />
         <PasswordField v-model="newPassword" label="新密码" placeholder="输入15～128个字符的新密码" :disabled="busy" />
         <PasswordField v-model="confirmPassword" label="确认新密码" placeholder="再次输入新密码" :disabled="busy" />
@@ -70,6 +71,6 @@ async function submit() {
 .reset-main { padding-top: 16px; gap: 12px; }
 .reset-main .form-card { border-radius: 16px; }
 .reset-main .form-field, .reset-main :deep(.password-field), .reset-main :deep(.sms-field) { gap: 6px; }
-.reset-main :deep(.password-control), .reset-main :deep(.password-control input) { min-height: 48px; }
+.reset-main :deep(.password-control) { min-height: 48px; }
 .reset-main .form-actions { padding-top: 12px; gap: 20px; }
 </style>

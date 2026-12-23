@@ -1,25 +1,21 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import UiButton from './UiButton.vue'
 
 const props = defineProps<{ open: boolean; title: string; closeLabel?: string; disabled?: boolean; closePosition?: 'left' | 'right'; handle?: boolean; closeIcon?: string }>()
 const emit = defineEmits<{ close: [] }>()
 const rendered = ref(props.open)
-let exitTimer: ReturnType<typeof setTimeout> | undefined
 watch(() => props.open, open => {
-  clearTimeout(exitTimer)
   if (open) rendered.value = true
-  // 退场结束后再移除节点；重新打开时取消旧定时器。
-  else if (rendered.value) exitTimer = setTimeout(() => { rendered.value = false }, 220)
 })
-onBeforeUnmount(() => clearTimeout(exitTimer))
+function finishClose() { if (!props.open) rendered.value = false }
 function close() { if (props.open && !props.disabled) emit('close') }
 </script>
 
 <template>
   <view v-if="rendered" class="sheet-overlay" :class="{ 'close-right': closePosition === 'right', 'is-entering': open, 'is-leaving': !open }" :aria-hidden="!open || undefined" :inert="!open || undefined" @touchmove.stop.prevent @keydown.esc.stop.prevent="close">
-    <view class="sheet-backdrop" aria-hidden="true" @click="close" />
-    <view class="bottom-sheet-panel" role="dialog" :aria-label="title" aria-modal="true" :aria-busy="disabled || undefined" @touchmove.stop>
+    <up-overlay :show="open" :duration="open ? 280 : 220" :z-index="0" :opacity="closePosition === 'right' ? 0.5 : 0.6" class="sheet-backdrop" aria-hidden="true" @click="close" />
+    <up-transition :show="open" mode="slide-up" :duration="open ? 280 : 220" class="bottom-sheet-panel" role="dialog" :aria-label="title" aria-modal="true" :aria-busy="disabled || undefined" @after-leave="finishClose" @touchmove.stop>
       <view v-if="handle" class="sheet-handle" aria-hidden="true" />
       <slot name="header">
         <view class="sheet-header">
@@ -31,7 +27,7 @@ function close() { if (props.open && !props.disabled) emit('close') }
         </view>
       </slot>
       <slot />
-    </view>
+    </up-transition>
   </view>
 </template>
 
@@ -39,18 +35,10 @@ function close() { if (props.open && !props.disabled) emit('close') }
 @use "../styles/tokens" as theme;
 .sheet-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-end; justify-content: center; }
 .sheet-overlay.is-leaving { pointer-events: none; }
-.is-entering > .sheet-backdrop { animation: sheet-fade-in 280ms ease-out both; }
-.is-entering > .bottom-sheet-panel { animation: sheet-slide-in 280ms cubic-bezier(.22, 1, .36, 1) both; }
-.is-leaving > .sheet-backdrop { animation: sheet-fade-out 220ms ease-in both; }
-.is-leaving > .bottom-sheet-panel { animation: sheet-slide-out 220ms cubic-bezier(.4, 0, 1, 1) both; }
-@keyframes sheet-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sheet-fade-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes sheet-slide-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@keyframes sheet-slide-out { from { transform: translateY(0); } to { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) {
-  .sheet-overlay > .sheet-backdrop, .sheet-overlay > .bottom-sheet-panel { animation: none; }
+  .sheet-overlay :deep(.u-transition) { transition-duration: 0ms !important; transform: none !important; }
 }
-.sheet-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .6); backdrop-filter: blur(2px); }
+.sheet-backdrop { backdrop-filter: blur(2px); }
 .bottom-sheet-panel { position: relative; width: 100%; max-width: 560px; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; background: theme.$color-surface; border-top: 1px solid rgba(255, 255, 255, .4); border-radius: 28px 28px 0 0; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, .25); }
 .sheet-header { position: relative; flex: none; min-height: 48px; padding: 16px 80px 8px; text-align: center; }
 .sheet-title { display: block; color: #111827; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.4px; }

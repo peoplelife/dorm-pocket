@@ -1,0 +1,20 @@
+@use "./tokens" as theme;
+
+@mixin field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 10px 15px;
+  border: 1px solid rgba(theme.$color-border, .6);
+  border-radius: 12px;
+  background: theme.$color-surface-muted;
+  color: theme.$color-text;
+  font-size: 14px;
+
+  &.is-plain { min-height: 0; padding: 0; border: 0; background: transparent; border-radius: inherit; }
+  &.is-focused:not(.is-disabled) { border-color: theme.$color-primary; box-shadow: 0 0 0 2px rgba(theme.$color-primary, .12); }
+  :deep(input:focus-visible), :deep(textarea:focus-visible) { outline: none; }
+}

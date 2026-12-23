@@ -4,6 +4,8 @@ import { onShow } from '@dcloudio/uni-app'
 import BottomSheet from '@/components/BottomSheet.vue'
 import PageShell from '@/components/PageShell.vue'
 import UiButton from '@/components/UiButton.vue'
+import UiInput from '@/components/UiInput.vue'
+import UiSwitch from '@/components/UiSwitch.vue'
 import SettingsRow from './components/SettingsRow.vue'
 import SettingsHeader from './components/SettingsHeader.vue'
 import { ApiError, showError } from '@/api/request'
@@ -92,7 +94,7 @@ async function logout() {
       <view class="settings-card preferences-card">
         <view class="notification-row">
           <text>消息通知设置</text>
-          <view class="notification-switch" role="switch" aria-label="消息通知设置" :aria-checked="false" :aria-disabled="true"><view class="switch-thumb" /></view>
+          <UiSwitch class="notification-switch" :model-value="false" disabled :size="22" :space="2" active-color="#234d34" inactive-color="#d4d9d2" :custom-style="{ width: '44px', opacity: 1 }" aria-label="消息通知设置" />
           <view class="notification-divider" aria-hidden="true" />
         </view>
         <SettingsRow label="清除缓存" value="—" small @click="comingSoon" />
@@ -103,7 +105,7 @@ async function logout() {
     <BottomSheet :open="nicknameOpen" title="修改昵称" close-position="right" :disabled="busy" @close="nicknameOpen = false">
       <view class="nickname-form">
         <text class="nickname-label">昵称</text>
-        <input v-model="nickname" class="nickname-input" aria-label="昵称" placeholder="请输入昵称" maxlength="64" :disabled="busy" confirm-type="done" @confirm="saveNickname" />
+        <UiInput v-model="nickname" class="nickname-input" aria-label="昵称" placeholder="请输入昵称" maxlength="64" :disabled="busy" confirm-type="done" @confirm="saveNickname" />
         <text class="nickname-hint">1～64个字符，取一个喜欢的名字吧</text>
         <UiButton class="save-button" aria-label="保存" :disabled="busy" @click="saveNickname">{{ busy ? '保存中…' : '保存' }}</UiButton>
       </view>
@@ -123,12 +125,11 @@ async function logout() {
 .phone-badge { flex: none; padding: 2px 8px; border-radius: 99px; background: #d4ed79; color: #3e4c00; font-size: 10px; line-height: 14px; white-space: nowrap; }
 .preferences-card { padding-bottom: 16px; }
 .notification-row { position: relative; display: flex; min-height: 49px; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; color: #1a1c1a; font-size: 14px; line-height: 20px; }
-.notification-switch { display: flex; flex: none; width: 44px; height: 24px; align-items: center; padding: 2px; border-radius: 99px; background: #d4d9d2; }
-.switch-thumb { width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0000000d; }
+.notification-switch { flex: none; }
 .logout-button { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: center; border-radius: 99px; background: #fff; color: #ba1a1a; font-size: 14px; line-height: 18px; box-shadow: 0 1px 1px #0000000d; }
 .nickname-form { display: flex; flex-direction: column; gap: 12px; padding: 12px 20px calc(24px + env(safe-area-inset-bottom, 0px)); }
 .nickname-label { color: #1a1c1a; font-size: 14px; line-height: 20px; }
-.nickname-input { width: 100%; height: 48px; padding: 0 16px; border-radius: 12px; background: #f3f4f0; color: #1a1c1a; font-size: 14px; }
+.nickname-input { min-height: 48px; padding: 0 16px; background: #f3f4f0; }
 .nickname-hint { color: #717972; font-size: 12px; line-height: 18px; }
 .save-button { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: center; border-radius: 99px; background: #234d34; color: #fff; font-size: 14px; line-height: 20px; }
 </style>

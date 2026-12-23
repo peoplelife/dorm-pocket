@@ -7,6 +7,7 @@ import AppHeader from '@/components/AppHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PageShell from '@/components/PageShell.vue'
 import UiButton from '@/components/UiButton.vue'
+import UiInput from '@/components/UiInput.vue'
 import GroupSummaryCard from './components/GroupSummaryCard.vue'
 import { useSessionStore } from '@/stores/session'
 import { useShopStore } from '@/stores/shop'
@@ -155,7 +156,7 @@ onBeforeUnmount(stop)
     <view class="hub-content">
       <view class="invitation-entry">
         <view class="entry-label"><image src="/static/group/hub-key.svg" mode="aspectFit" /><text>口令极速加入</text></view>
-        <view class="entry-input"><input v-model="inviteCode" aria-label="拼单口令" placeholder="输入室友分享的拼单口令" placeholder-style="color:rgba(144,189,157,.8)" :focus="focusInvitation" confirm-type="search" @confirm="preview" /><UiButton class="preview-button" @click="preview">查看</UiButton></view>
+        <UiInput v-model="inviteCode" class="entry-input" aria-label="拼单口令" placeholder="输入室友分享的拼单口令" placeholder-style="color:rgba(144,189,157,.8)" maxlength="140" color="#FFFFFF" font-size="inherit" :focus="focusInvitation" confirm-type="search" @confirm="preview"><template #suffix><UiButton class="preview-button" @click="preview">查看</UiButton></template></UiInput>
         <!-- #ifdef APP-PLUS -->
         <UiButton class="scan-invitation" @click="scanInvitation">扫码查看邀请</UiButton>
         <!-- #endif -->
@@ -188,8 +189,7 @@ onBeforeUnmount(stop)
 .invitation-entry::before { content: ''; position: absolute; z-index: -1; right: -24px; top: -24px; width: 96px; height: 96px; border-radius: 50%; background: rgba(212,237,121,.1); pointer-events: none; }
 .entry-label { display: flex; align-items: center; gap: 8px; color: #D4ED79; font-size: 12px; line-height: 18px; letter-spacing: .3px; }
 .entry-label image { flex: none; width: 18px; height: 18px; }
-.entry-input { display: flex; align-items: center; gap: 8px; padding: 7px 7px 7px 12px; border: 1px solid rgba(255,255,255,.15); border-radius: 12px; background: rgba(255,255,255,.1); }
-.entry-input input { flex: 1; min-width: 0; height: 24px; color: white; font-size: 14px; line-height: 20px; background: transparent; }
+.entry-input { display: flex; align-items: center; gap: 8px; padding: 7px 7px 7px 12px; border: 1px solid rgba(255,255,255,.15); border-radius: 12px; background: rgba(255,255,255,.1); font-size: 14px; }
 .preview-button { flex: none; padding: 8px 16px; border-radius: 8px; color: #171E00; background: #D4ED79; font-size: 14px; line-height: 18px; }
 .scan-invitation { align-self: flex-start; color: #D4ED79; font-size: 12px; }
 .group-section { display: flex; flex-direction: column; gap: 16px; }
@@ -202,5 +202,5 @@ onBeforeUnmount(stop)
 .footer-title { color: #1A1C1A; font-size: 14px; line-height: 20px; }
 .create-group { flex: none; padding: 12px 20px; border-radius: 999px; background: #234D34; color: white; font-size: 14px; line-height: 18px; }
 .group-hub :deep(.empty-state) { min-height: 200px; }
-@media (max-width: 355px) { .entry-input { gap: 6px; padding-left: 10px; } .entry-input input { font-size: 12px; } .preview-button { padding-inline: 12px; } .hub-footer { gap: 8px; } .create-group { padding-inline: 16px; } }
+@media (max-width: 355px) { .entry-input { gap: 6px; padding-left: 10px; font-size: 12px; } .preview-button { padding-inline: 12px; } .hub-footer { gap: 8px; } .create-group { padding-inline: 16px; } }
 </style>

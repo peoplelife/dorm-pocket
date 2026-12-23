@@ -9,7 +9,7 @@ import DeliveryProgress from '@/components/DeliveryProgress.vue'
 import OrderLine from '@/components/OrderLine.vue'
 import PageShell from '@/components/PageShell.vue'
 import QuantityStepper from '@/components/QuantityStepper.vue'
-import UiIcon from '@/components/UiIcon.vue'
+import UiCheckbox from '@/components/UiCheckbox.vue'
 import CartEmpty from './components/CartEmpty.vue'
 import { useShopStore } from '@/stores/shop'
 import { calculatePreview, formatPrice } from '@/utils/money'
@@ -28,6 +28,7 @@ async function load() {
 onShow(load)
 const managing = ref(false)
 const summary = computed(() => calculatePreview(shop.selectedLines, storeInfo.value))
+const hasSelectableLines = computed(() => shop.bagLines.some(line => line.availability === 'available'))
 const allSelected = computed(() => shop.selectedLines.length > 0 && shop.selectedLines.length === shop.bagLines.filter(line => line.availability === 'available').length)
 const selectedCount = computed(() => shop.selectedLines.reduce((total, line) => total + line.quantity, 0))
 const hasCurrentGroup = computed(() => !!shop.group && !['cancelled', 'expired', 'completed'].includes(shop.group.status))
@@ -56,10 +57,7 @@ function change(id: string, quantity: number) {
         <view class="split-row"><text class="section-title">我的零食</text><text class="muted label">{{ shop.bagCount }} 件</text></view>
         <OrderLine v-for="item in shop.bagLines" :key="item.id" :item="item" price-inline>
           <template #leading>
-            <UiButton class="selection" :disabled="item.availability !== 'available'" :aria-label="'选择' + item.name" :aria-pressed="shop.selectedLines.some(line => line.id === item.id)" @click="shop.toggleSelection(item.id)">
-              <UiIcon v-if="shop.selectedLines.some(line => line.id === item.id)" class="selected-mark" name="check" :size="18" />
-              <view v-else class="circle" />
-            </UiButton>
+            <UiCheckbox class="selection" :name="item.id" :checked="shop.selectedLines.some(line => line.id === item.id)" :disabled="item.availability !== 'available'" shape="circle" :size="18" :icon-size="14" active-color="#275c40" inactive-color="#7b8179" :aria-label="'选择' + item.name" @change="shop.toggleSelection(item.id)" />
           </template>
           <template #end>
             <UiButton v-if="managing" class="text-button" @click="change(item.id, 0)">移除</UiButton>
@@ -74,9 +72,7 @@ function change(id: string, quantity: number) {
     </view>
     <template v-if="shop.bagLines.length" #footer>
       <ActionBar above-tab>
-        <UiButton class="selection select-all" :aria-pressed="allSelected" @click="shop.toggleAll">
-          <UiIcon v-if="allSelected" class="selected-mark" name="check" :size="18" /><view v-else class="circle" /><text class="muted">全选</text>
-        </UiButton>
+        <UiCheckbox class="selection select-all" name="all" :checked="allSelected" :disabled="!hasSelectableLines" shape="circle" label="全选" :size="18" :icon-size="14" :label-size="11" active-color="#275c40" inactive-color="#7b8179" label-color="#606c5b" aria-label="全选" @change="shop.toggleAll" />
         <view class="total"><text class="muted label">合计 </text><text class="total-price">{{ formatPrice(summary.totalCents) }}</text><text class="muted fee">含配送费 {{ formatPrice(summary.deliveryFeeCents) }}</text></view>
         <UiButton class="primary-button checkout" :disabled="!selectedCount || loading || !!failed" @click="shop.beginCheckout('bag')">去结算（{{ selectedCount }}）</UiButton>
       </ActionBar>
@@ -93,11 +89,10 @@ function change(id: string, quantity: number) {
 .group-card view { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .group-card button { flex: none; min-height: 38px; font-size: 11px; }
 .group-card .label { color: #E4ECD9; font-size: 11px; }
-.selection { display: flex; align-items: center; justify-content: center; min-width: 27px; min-height: 44px; }
-.circle { flex: none; width: 18px; height: 18px; border: 1px solid theme.$color-icon-muted; border-radius: 50%; }
-.selected-mark { border-radius: 50%; background: theme.$color-primary; }
+.selection { display: flex; align-items: center; justify-content: center; min-width: 27px; min-height: 44px; margin: 0; }
+.selection :deep(.u-checkbox__icon-wrap) { margin-right: 0; }
 .cart-note { text-align: center; }
-.select-all { gap: 5px; font-size: 11px; }
+.select-all :deep(.u-checkbox__icon-wrap) { margin-right: 5px; }
 .total { flex: 1; }
 .fee { display: block; font-size: 10px; }
 .checkout { font-size: 13px; }

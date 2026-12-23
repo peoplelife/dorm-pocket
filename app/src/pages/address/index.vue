@@ -105,7 +105,7 @@ function maskedPhone(phone: string) { return phone.replace(/^(\d{3})\d{4}(\d{4})
 .address-list { display: flex; flex-direction: column; gap: 12px; padding: 8px 16px 20px; }
 .address-card { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 16px; background: theme.$color-surface; border: 1px solid #F3F4F6; border-radius: 16px; }
 .address-summary { flex: 1; min-width: min(160px, 100%); }
-.address-title { display: flex; align-items: flex-start; gap: 8px; min-height: 24px; width: 100%; text-align: left; }
+.address-title { display: flex; align-items: flex-start; justify-content: flex-start; gap: 8px; min-height: 24px; width: 100%; text-align: left; }
 .address-title[disabled] { opacity: 1; background: transparent; }
 .address-label { min-width: 0; color: #111827; font-size: 16px; line-height: 24px; font-weight: 700; overflow-wrap: anywhere; }
 .default-badge { flex: none; margin-top: 2px; padding: 2px 6px; background: #234D34; border-radius: 4px; color: white; font-size: 12px; line-height: 16px; font-weight: 400; }

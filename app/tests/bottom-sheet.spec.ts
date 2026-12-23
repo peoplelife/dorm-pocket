@@ -81,6 +81,7 @@ test('the payment summary stays unchanged while the password panel exits', async
   await page.getByRole('dialog', { name: '选择支付方式', exact: true }).getByRole('radio', { name: '微信支付', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: '请输入支付密码', exact: true })
   await expect(sheet).toBeVisible()
+  await expect(page.locator('uni-loading')).not.toBeVisible()
   const amount = await sheet.locator('.payment-value').innerText()
   await page.clock.install()
   await page.clock.pauseAt(new Date())

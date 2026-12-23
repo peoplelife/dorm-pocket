@@ -6,6 +6,8 @@ import { createAddress, updateAddress } from '@/api/address'
 import AppHeader from '@/components/AppHeader.vue'
 import PageShell from '@/components/PageShell.vue'
 import UiButton from '@/components/UiButton.vue'
+import UiInput from '@/components/UiInput.vue'
+import UiSwitch from '@/components/UiSwitch.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { useSessionStore } from '@/stores/session'
 import { useShopStore } from '@/stores/shop'
@@ -73,14 +75,14 @@ async function save() {
     </template>
     <view v-if="ready" class="address-form">
       <view class="form-card">
-        <view class="field"><text class="field-label">联系人</text><view class="input-box"><input v-model="form.recipientName" aria-label="联系人" placeholder="请输入联系人姓名" maxlength="80" :disabled="saving" /></view></view>
-        <view class="field"><text class="field-label">联系电话</text><view class="input-box"><input v-model="form.recipientPhone" aria-label="联系电话" type="tel" placeholder="请输入联系电话" maxlength="32" :disabled="saving" /></view></view>
-        <view class="field"><text class="field-label">宿舍楼</text><view class="input-box"><input v-model="form.buildingName" aria-label="宿舍楼" placeholder="请输入宿舍楼" maxlength="80" :disabled="saving" /></view></view>
-        <view class="field"><text class="field-label">房间号</text><view class="input-box"><input v-model="form.room" aria-label="房间号" placeholder="请输入房间号（选填）" maxlength="40" :disabled="saving" @confirm="save" /></view></view>
+        <view class="field"><text class="field-label">联系人</text><UiInput v-model="form.recipientName" aria-label="联系人" placeholder="请输入联系人姓名" maxlength="80" :disabled="saving" /></view>
+        <view class="field"><text class="field-label">联系电话</text><UiInput v-model="form.recipientPhone" aria-label="联系电话" type="tel" placeholder="请输入联系电话" maxlength="32" :disabled="saving" /></view>
+        <view class="field"><text class="field-label">宿舍楼</text><UiInput v-model="form.buildingName" aria-label="宿舍楼" placeholder="请输入宿舍楼" maxlength="80" :disabled="saving" /></view>
+        <view class="field"><text class="field-label">房间号</text><UiInput v-model="form.room" aria-label="房间号" placeholder="请输入房间号（选填）" maxlength="40" :disabled="saving" @confirm="save" /></view>
       </view>
       <view class="default-card">
         <view class="default-copy"><text class="default-title">设为默认地址</text><text class="default-note">每次下单默认送至该寝室</text></view>
-        <UiButton class="default-switch" :class="{ active: form.isDefault }" role="switch" aria-label="设为默认地址" :aria-checked="!!form.isDefault" :disabled="saving" @click="form.isDefault = !form.isDefault"><view class="switch-thumb" /></UiButton>
+        <UiSwitch v-model="form.isDefault" class="default-switch" aria-label="设为默认地址" :size="24" :space="2" inactive-color="#D1D5DB" :disabled="saving" />
       </view>
     </view>
     <EmptyState v-else-if="!loading" title="暂无可编辑的地址" description="返回地址列表后重新选择或新增" icon="pin" />
@@ -101,16 +103,11 @@ async function save() {
 .form-card { display: flex; flex-direction: column; gap: 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field-label { font-size: 12px; line-height: 16px; }
-.input-box { display: flex; align-items: center; min-height: 42px; padding: 10px 15px; border: 1px solid rgba(theme.$color-border, .6); border-radius: 12px; background: theme.$color-surface-muted; }
-.input-box input { flex: 1; min-width: 0; width: 100%; height: 20px; font-size: 14px; line-height: 20px; }
 .default-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .default-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .default-title { font-size: 14px; line-height: 20px; }
 .default-note { color: theme.$color-text-secondary; font-size: 12px; line-height: 16px; }
-.default-switch { flex: none; display: flex; align-items: center; width: 48px; height: 28px; padding: 2px; border-radius: 999px; background: #D1D5DB; }
-.default-switch.active { background: theme.$color-primary; }
-.switch-thumb { width: 24px; height: 24px; border-radius: 50%; background: white; box-shadow: 0 4px 6px -1px #0000001A, 0 2px 4px -2px #0000001A; transition: transform .15s; }
-.active .switch-thumb { transform: translateX(20px); }
+.default-switch { flex: none; }
 .editor-footer { padding: 9px 20px calc(20px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgba(theme.$color-border, .5); background: theme.$color-background; }
 .save-address { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; padding: 14px; border-radius: 14px; background: theme.$color-primary; color: white; font-size: 16px; line-height: 24px; box-shadow: 0 6px 8px rgba(theme.$color-primary, .25); }
 </style>

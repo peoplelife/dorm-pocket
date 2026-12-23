@@ -3,5 +3,6 @@ export default {}
 </script>
 
 <style lang="scss">
-@use "./styles/base";
+@import "uview-plus/index.scss";
+@import "./styles/base";
 </style>

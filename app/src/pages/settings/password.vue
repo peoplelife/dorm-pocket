@@ -4,6 +4,7 @@ import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
 import { ApiError, showError } from '@/api/request'
 import PageShell from '@/components/PageShell.vue'
 import UiButton from '@/components/UiButton.vue'
+import UiInput from '@/components/UiInput.vue'
 import { useSessionStore } from '@/stores/session'
 import SettingsHeader from './components/SettingsHeader.vue'
 import PasswordField from './components/PasswordField.vue'
@@ -63,7 +64,7 @@ function resetPassword() {
       <view class="form-card">
         <PasswordField v-if="hasPassword" v-model="currentPassword" label="当前密码" placeholder="输入当前登录密码" :disabled="busy" />
         <template v-else>
-          <view class="form-field"><text class="field-label">登录账号</text><input v-model="username" class="text-input" aria-label="登录账号" placeholder="4～32位字母、数字或下划线" :maxlength="32" :disabled="busy" /></view>
+          <view class="form-field"><text class="field-label">登录账号</text><UiInput v-model="username" class="text-input" aria-label="登录账号" placeholder="4～32位字母、数字或下划线" :maxlength="32" :disabled="busy" /></view>
           <text class="setup-phone">验证码将发送到已绑定手机号 {{ maskedPhone }}</text>
           <SmsCodeField v-model="code" :cooldown="cooldown" :sending="sending" :disabled="busy" @send="sms.send" />
         </template>

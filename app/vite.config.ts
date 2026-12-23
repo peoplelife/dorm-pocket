@@ -14,6 +14,8 @@ export default defineConfig(({ mode, command }) => {
   }
   return {
     plugins: [createUniPlugin()],
+    // easycom 与全局主题共用同一份组件库配置，避免预构建生成独立副本。
+    optimizeDeps: { exclude: ['uview-plus'] },
     define: { __UNI_PLATFORM__: JSON.stringify(platform), __DORM_CONFIG__: JSON.stringify(config) },
     // 保留浏览器的Host（含端口），让同源反代的Host与Origin一致。
     server: { proxy: target ? { '/api': { target, changeOrigin: false, rewrite: path => path.replace(/^\/api(?=\/)/, '') } } : undefined },

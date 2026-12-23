@@ -1,4 +1,36 @@
 @use "@/styles/tokens.scss" as uniTheme;
+@use "sass:color";
+@use "uview-plus/theme.scss" as *;
+
+$u-main-color: uniTheme.$color-text;
+$u-content-color: uniTheme.$color-text-secondary;
+$u-tips-color: uniTheme.$color-text-secondary;
+$u-light-color: uniTheme.$color-icon-muted;
+$u-border-color: uniTheme.$color-border;
+$u-bg-color: uniTheme.$color-background;
+$u-disabled-color: uniTheme.$color-surface-muted;
+
+$u-primary: uniTheme.$color-primary;
+$u-primary-dark: color.scale($u-primary, $lightness: -10%);
+$u-primary-disabled: color.mix($u-primary, uniTheme.$color-surface, 40%);
+$u-primary-light: uniTheme.$color-success-surface;
+$u-success: uniTheme.$color-success;
+$u-success-dark: $u-primary-dark;
+$u-success-disabled: $u-primary-disabled;
+$u-success-light: uniTheme.$color-success-surface;
+$u-warning: uniTheme.$color-warning;
+$u-warning-dark: color.scale($u-warning, $lightness: -10%);
+$u-warning-disabled: color.mix($u-warning, uniTheme.$color-surface, 40%);
+$u-warning-light: uniTheme.$color-warning-surface;
+$u-error: uniTheme.$color-error;
+$u-error-dark: color.scale($u-error, $lightness: -10%);
+$u-error-disabled: color.mix($u-error, uniTheme.$color-surface, 40%);
+$u-error-light: color.mix($u-error, uniTheme.$color-surface, 8%);
+$u-info: uniTheme.$color-text-secondary;
+$u-info-dark: uniTheme.$color-text;
+$u-info-disabled: uniTheme.$color-icon-muted;
+$u-info-light: uniTheme.$color-surface-muted;
+$u-button-u-button-height: auto;
 
 $uni-color-primary: uniTheme.$color-primary;
 $uni-color-success: uniTheme.$color-success;

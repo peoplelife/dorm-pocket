@@ -4,8 +4,10 @@ import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
 import AppHeader from '@/components/AppHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PageShell from '@/components/PageShell.vue'
+import QuantityStepper from '@/components/QuantityStepper.vue'
 import UiButton from '@/components/UiButton.vue'
 import UiIcon from '@/components/UiIcon.vue'
+import UiSearch from '@/components/UiSearch.vue'
 import * as catalogApi from '@/api/catalog'
 import * as groupApi from '@/api/group'
 import { ApiError, showError } from '@/api/request'
@@ -266,11 +268,9 @@ onBeforeUnmount(stop)
 
     <view class="picker-content">
       <view class="search-wrap">
-        <view class="search-box" :class="{ searching: keyword }">
-          <UiIcon name="search" :size="18" />
-          <input v-model="keyword" class="search-input" placeholder="搜零食、口味、快乐" confirm-type="search" aria-label="搜索零食" />
-          <UiButton v-if="keyword" class="clear-search" aria-label="清除搜索" @click="keyword = ''">×</UiButton>
-        </view>
+        <UiSearch v-model="keyword" class="search-box" :class="{ searching: keyword }" placeholder="搜零食、口味、快乐" aria-label="搜索零食" :maxlength="-1" :icon-gap="8" :search-icon-size="18" color="#1a1c1a" placeholder-color="#717972">
+          <template #suffix><UiButton v-if="keyword" class="clear-search" aria-label="清除搜索" @click="keyword = ''">×</UiButton></template>
+        </UiSearch>
       </view>
 
       <scroll-view v-if="!keyword.trim()" class="category-strip" scroll-x :show-scrollbar="false" aria-label="零食分类">
@@ -306,18 +306,21 @@ onBeforeUnmount(stop)
                   <text class="group-price">{{ formatPrice(row.groupPriceCents ?? row.priceCents) }}</text>
                   <text v-if="row.groupPriceCents !== null && row.groupPriceCents < row.priceCents" class="original-price">{{ formatPrice(row.priceCents) }}</text>
                 </view>
-                <view v-if="quantities[row.variantId]" class="quantity-control">
-                  <UiButton class="quantity-button minus" :disabled="!editable || saving" :aria-label="'减少' + row.name" @click="changeQuantity(row, -1)"><UiIcon name="minus" :size="16" /></UiButton>
-                  <text class="quantity-value">{{ quantities[row.variantId] }}</text>
-                  <UiButton class="quantity-button plus" :disabled="!editable || saving || row.availability !== 'available' || quantities[row.variantId] >= Math.min(99, row.availableQuantity)" :aria-label="'增加' + row.name" @click="changeQuantity(row, 1)"><UiIcon name="plus" :size="16" /></UiButton>
-                </view>
+                <QuantityStepper
+                  v-if="quantities[row.variantId]" class="quantity-control" :quantity="quantities[row.variantId]" :label="row.name"
+                  :min="0" :max="row.availability === 'available' ? Math.min(99, row.availableQuantity) : 0" :disabled="!editable || saving"
+                  @change="changeQuantity(row, $event - quantities[row.variantId])"
+                >
+                  <template #minus><UiIcon name="minus" :size="16" /></template>
+                  <template #plus><UiIcon name="plus" :size="16" /></template>
+                </QuantityStepper>
                 <UiButton v-else class="quantity-button add" :disabled="!editable || saving || row.availability !== 'available' || row.availableQuantity < 1" :aria-label="'增加' + row.name" @click="changeQuantity(row, 1)"><UiIcon name="plus" :size="18" /></UiButton>
               </view>
             </view>
           </view>
         </view>
         <EmptyState v-else-if="!loadingProducts && !loading" :title="failed ? '零食暂时无法加载' : '没有找到相关零食'" :description="failed ? '' : '换个分类或关键词看看吧'" icon="search" />
-        <view v-else-if="loadingProducts || loading" class="loading-placeholder" aria-label="正在加载零食"><view v-for="n in 3" :key="n" class="skeleton-card" /></view>
+        <view v-else-if="loadingProducts || loading" class="loading-placeholder" aria-label="正在加载零食" aria-busy="true" role="status"><up-skeleton v-for="n in 3" :key="n" class="skeleton-card" :title="false" avatar avatar-shape="square" :avatar-size="80" :rows="3" :rows-width="['70%', '45%', '55%']" :rows-height="[16, 12, 20]" /></view>
         <text v-if="products.length < total && loadingProducts" class="load-more">正在加载…</text>
       </scroll-view>
     </view>
@@ -343,8 +346,7 @@ onBeforeUnmount(stop)
 .search-wrap { flex: none; padding: 12px 16px 0; }
 .search-box { display: flex; height: 44px; align-items: center; gap: 8px; padding: 0 14px; border-radius: 24px; background: #e7e9e5; color: #717972; }
 .search-box.searching { background: #fff; box-shadow: 0 0 0 1px #234d3440, 0 1px 2px #0000000d; }
-.search-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: #1a1c1a; font-size: 14px; }
-.clear-search { display: flex; width: 22px; height: 22px; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: #e2e3df; color: #414942; font-size: 16px; line-height: 1; }
+.clear-search { display: flex; flex: none; width: 22px; height: 22px; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: #e2e3df; color: #414942; font-size: 16px; line-height: 1; }
 .category-strip { flex: none; height: 44px; margin-top: 8px; white-space: nowrap; }
 .category-row { display: inline-flex; gap: 8px; align-items: center; min-width: 100%; padding: 6px 16px; box-sizing: border-box; }
 .filter-chip, .sort-chip { flex: none; min-height: 28px; padding: 5px 16px; border: 0; border-radius: 18px; background: #fff; color: #414942; font-size: 12px; line-height: 18px; white-space: nowrap; }
@@ -371,20 +373,23 @@ onBeforeUnmount(stop)
 .price-row { display: flex; min-width: 0; align-items: baseline; gap: 6px; white-space: nowrap; }
 .group-price { color: #812900; font-size: 18px; font-weight: 700; line-height: 24px; }
 .original-price { color: #717972; font-size: 11px; text-decoration: line-through; }
-.quantity-control { display: flex; flex: none; align-items: center; gap: 8px; padding: 4px; border-radius: 20px; background: #f3f4f0; }
+.quantity-control { flex: none; gap: 8px; padding: 4px; border-radius: 20px; background: #f3f4f0; }
+.snack-meta .quantity-control :deep(button) { flex: none; width: 28px; height: 28px; min-height: 28px; border-radius: 50%; background: #fff; color: #717972; }
+.snack-meta .quantity-control :deep(.u-number-box__slot:last-child button) { background: #234d34; color: #fff; }
+.quantity-control :deep(button[disabled]) { opacity: .45; }
+.quantity-control :deep(.quantity) { width: 16px; color: #1a1c1a; text-align: center; font-size: 14px; }
 .quantity-button { display: flex; flex: none; width: 28px; height: 28px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: #234d34; color: #fff; }
-.quantity-button.minus { background: #fff; color: #717972; }
 .quantity-button:disabled { opacity: .45; }
-.quantity-value { width: 16px; color: #1a1c1a; text-align: center; font-size: 14px; }
 .selection-footer { display: flex; min-height: 68px; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; box-sizing: border-box; }
 .selection-summary { display: flex; min-width: 0; align-items: baseline; flex-wrap: wrap; gap: 4px; color: #414942; font-size: 14px; line-height: 20px; }
 .selection-summary strong { color: #812900; font-size: 18px; font-weight: 700; white-space: nowrap; }
 .confirm-button { display: flex; flex: none; min-height: 44px; max-width: 56%; align-items: center; justify-content: center; padding: 0 18px; border: 0; border-radius: 24px; background: #234d34; color: #fff; font-size: 14px; font-weight: 400; line-height: 20px; white-space: nowrap; }
 .confirm-button:disabled { opacity: .5; }
 .loading-placeholder { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px; }
-.skeleton-card { height: 104px; border-radius: 12px; background: linear-gradient(90deg, #eef0eb, #f7f8f5, #eef0eb); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+.skeleton-card { flex: none; height: 104px; padding: 12px; border-radius: 12px; background: #fff; }
+.skeleton-card :deep(.u-skeleton__wrapper__avatar) { margin-right: 12px; border-radius: 8px; }
 .load-more { display: block; padding: 8px 0 16px; color: #717972; text-align: center; font-size: 12px; }
-@keyframes shimmer { to { background-position-x: -200%; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-card :deep(.animate) { animation: none; } }
 @media (max-width: 350px) {
   .snack-card { gap: 9px; padding: 10px; }
   .snack-image-wrap { width: 72px; height: 72px; }
