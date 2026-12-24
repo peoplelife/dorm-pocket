@@ -19,9 +19,9 @@
 | 目录（相对 `com.dorm`） | 放什么 | 不放什么 |
 |---|---|---|
 | `modules/admin/` | 管理员登录、用户/角色/菜单管理、文件管理，以及未来经营端商品、订单、库存操作的 HTTP 入口与编排 | App 登录会话、重复实现的交易规则、AI 请求转发 |
-| `modules/app/` | 学生登录与会话接入、资料、地址、商品浏览、拼单、订单、支付与退款的 App 入口及端侧编排 | 后管用户/角色/菜单、第二套库存扣减、AI 实现 |
+| `modules/app/` | 学生登录与会话接入、资料、地址、商品浏览、购物袋、拼单、订单、支付与退款的 App 入口及端侧编排 | 后管用户/角色/菜单、第二套库存扣减、AI 实现 |
 | `modules/ai/` | AI 会话、知识库、评测、页面生成的入口与编排，调用 Python 服务的客户端 | 管理用户 CRUD、商品与订单持久化、模型推理实现 |
-| `business/` | 客户、店铺、地址、商品、拼单、订单、库存、支付、退款、配送的业务规则、事务、数据访问与业务模型 | Controller、App/Admin 请求响应 DTO、Servlet、某一端的响应状态和界面规则 |
+| `business/` | 客户、店铺、地址、商品、购物袋、拼单、订单、库存、支付、退款、配送的业务规则、事务、数据访问与业务模型 | Controller、App/Admin 请求响应 DTO、Servlet、某一端的响应状态和界面规则 |
 | `common/` | 已有统一 Result、分页基础结构、异常处理基础设施、追踪、少量无状态工具与必要的身份/权限契约 | 商品、订单、库存等业务，以及只有某一模块使用的工具 |
 | `config/` | 全局 MVC、Jackson、MyBatis、数据源、OpenAPI 汇总等应用装配 | 登录业务、SQL、领域状态转换、短信或支付的具体调用 |
 
@@ -152,6 +152,7 @@ config 负责应用装配；common 不反向依赖 modules、business
 
 | 实际入口（相对 business） | 数据归属与协作职责 |
 |---|---|
+| `cart/service/CartService` | 通过CartMapper维护customer_carts和cart_items，查询当前目录状态；OrderService在购物袋新单创建前调用lock、同事务调用consume，仅扣除本次购买数量，原单重放不再扣减 |
 | `group/service/GroupLifecycleService` | 仅注入 GroupMapper；OrderService 建单时调用 lockForOrder、关闭时调用 end，PaymentService 收款后调用 complete |
 | `order/service/OrderLifecycleService` | 仅注入 OrderMapper；提供 acceptPayment、completeDelivery、closeAfterRefund，分别由支付、配送、退款流程调用 |
 | `refund/service/SystemRefundService` | 仅注入 RefundMapper；PaymentService 对异常收款调用 ensureCreated，复用原支付关联与状态约束准入系统退款 |
@@ -163,7 +164,7 @@ PaymentService 编排上述领域入口及库存实扣；RefundService 继续通
 
 ### 5.1 配置归属
 
-- 全局 `config/PersistenceConfig` 统一列出实际 Mapper 包扫描范围。当前显式枚举 `modules.admin.mapper` 和十个共享领域的 Mapper 包，并按 `@Mapper` 注解筛选；新增实际本地持久化模块时再增加。不要在认证、商品或支付配置中顺手扫描无关领域。
+- 全局 `config/PersistenceConfig` 统一列出实际 Mapper 包扫描范围。当前显式枚举 `modules.admin.mapper` 和十一个共享领域的 Mapper 包，并按 `@Mapper` 注解筛选；新增实际本地持久化模块时再增加。不要在认证、商品或支付配置中顺手扫描无关领域。
 - 不能直接 `@MapperScan("com.dorm")`，避免把 Service/网关等接口误注册成 Mapper。XML 的 namespace、Mapper 包、别名、测试装配随类迁移同步检查。
 - App 安全链配置放 `modules/app/config`，后台安全链放 `modules/admin/config`；全局配置只负责必要的公共装配。App 链先匹配 `/v1/app/**`，其余原受保护路由保持后台规则，匹配范围与顺序不能被包迁移改变。
 - AI 地址/超时当前由 `modules/ai/client/AiServiceClient` 接收原有配置注入；短信/客户会话参数在 `business/account/config/AuthProperties`，支付默认网关在 `business/payment/config/PaymentConfiguration`。订单超时在 `business/order/job/OrderExpiryJob`，原仅承担Mapper扫描的领域配置已移除；不为目录完整创建空配置类。
@@ -174,7 +175,7 @@ PaymentService 编排上述领域入口及库存实扣；RefundService 继续通
 - 简单 CRUD 使用既有 MyBatis-Plus；库存、交易及复杂查询可用显式 SQL。短 SQL 注解与复杂 XML 均可，不为目录整齐强制迁移全部 SQL。
 - 稳定持久化对象移到 Entity；查询投影与业务命令移到 model。Mapper 入参为标量、实体或持久化/业务模型，不能出现 `modules.app.dto` 或 `modules.admin.dto` 类型。
 - 每个字段的语义以数据库/接口设计为准，金额整数分、API ID/版本字符串、时间 UTC；不因规范而添加“通用字段”或改表名。
-- 保持现有交易锁序：先锁有关拼单，再订单，再支付/退款，最后规格；无关步骤可跳过，多规格按 ID 升序。写事务的隔离级别、条件更新、唯一约束与库存流水必须保持。
+- 保持现有交易锁序：先锁有关拼单，再订单，再支付/退款，最后规格；无关步骤可跳过，多规格按 ID 升序。个人购物袋写入锁定本人的customer_carts头记录；OR01仅在clearCart=true时先取同一购物袋锁，再锁规格，并在原订单事务内扣减购物袋。不能改为排他锁customers行，避免与原下单客户外键的锁序相反。写事务的隔离级别、条件更新、唯一约束与库存流水必须保持。
 - 数据库原子更新与库存流水在同一事务；渠道网络调用移出长事务，后续根据可靠查询/通知推进状态。仅订单保留既定 submission_key，不借重构重新增加请求摘要或通用幂等键。
 - GroupLifecycleService、OrderLifecycleService、SystemRefundService 及 DeliveryService 的 prepare/statusForRefund/stopForRefund 操作使用 `Propagation.MANDATORY`，加入调用方已开启的同一事务。调用方先按原顺序持有相关团、订单、支付/退款锁，再调用对应生命周期操作；原 SQL、条件更新和锁顺序保持，不另起事务或重排锁。
 - InventoryMapper 对 `orders.inventory_status` 的更新与规格余额、stock_movements 同属库存事务；这是按字段职责保留的跨表更新，与 catalog/inventory 共同使用 product_variants 的边界一致，不按表名机械搬到其他领域。
@@ -195,7 +196,7 @@ PaymentService 编排上述领域入口及库存实扣；RefundService 继续通
 - 构造器注入；方法按业务命名，布尔条件、状态与错误原因具名化。只为真正复用的逻辑抽工具，不建立 `BaseService`、通用订单框架等无用抽象。
 - 测试与生产包镜像；Controller 测试验证契约和授权，入口 Service 测试验证编排/转换，领域测试验证状态、价格和事务，Mapper 测试验证 SQL/映射。
 - 代码迁移后使用 JDK 21 执行现有 Maven 测试与构建。按运行说明启用独立 MySQL/Redis 测试，不能用 H2 通过代替真实 MySQL 锁与并发验证。
-- 必须回归 App 的 34 个接口、后台登录/RBAC、AI HTTP/SSE 转发、OpenAPI 与安全链；库存最后一件并发、同键建单、重复回调、超时释放、迟到支付和并发退款限额应保持。
+- 涉及接口或模块装配变更时，回归范围按当前43个App接口、后台登录/RBAC、AI HTTP/SSE转发、OpenAPI与安全链的实际受影响部分确定；库存最后一件并发、同键建单、重复回调、超时释放、迟到支付和并发退款限额应保持。
 - 本轮构建与回归结果记录如下；部署、真实供应商和三端真机分别验收。
 
 本轮验收（2026-11-26）：使用 JDK 21.0.11 执行 `mvn -ntp clean package`，**304 项测试通过，失败0、错误0、跳过0**，生成可执行 JAR。MySQL 8.4.0 与 Redis 5.0.14.1 使用本机独立临时实例，逐次创建并清理随机测试库；没有连接业务库。回归覆盖34个App路由与OpenAPI、后台JWT/RBAC、AI HTTP/SSE/附件、登录和Redis验证码并发、地址/入团并发、库存竞争及回滚、重复下单、支付回放/迟到实收、退款额度及恢复；HTTP完整流程新增支付/退款的跨领域Spring事务、null拉起参数及嵌套退款记录验证。
@@ -205,6 +206,8 @@ PaymentService 编排上述领域入口及库存实扣；RefundService 继续通
 原登录/邀请限流器在来源条目超过1000时的清理存在并发访问可变队列的遗留风险，本轮保留原算法；当时的后台遗留密码问题按Java后端规范记录；后续已按用户要求改为仅Argon2id校验，默认管理员及哈希随[初始化数据](../sql/README.md)直接写入，尚未操作实际业务库。本次结构验收不代表这些债务或真实渠道接入已经完成。
 
 命名迁移验收：Java根包改为 com.dorm 后，重新以 JDK21 执行 mvn -ntp clean package，304项测试全部通过（0失败、0错误、0跳过），生成 dorm-backend-0.1.0-SNAPSHOT.jar。制品启动入口为 com.dorm.DormApplication，JAR不含旧根包类；252份Java文件及配置的修改与精确命名替换一致，源码编码/换行、迁移SQL和文档链接检查通过。
+
+购物袋后续交付（2026-12-23）：新增business/cart及CA01～CA05入口，Mapper扫描已包含cart。相关33项后端检查、真实HTTP/H5联调及MySQL版本限制见[购物袋验证记录](app-api.md#购物袋交付验证2026-12-23)；上述2026-11-26历史验收数字保留，不作为购物袋验证结果。
 
 ## 7. 已执行迁移的对应
 

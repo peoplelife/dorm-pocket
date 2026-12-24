@@ -59,3 +59,5 @@ App19表：`customers`、`customer_sessions`、`shop_settings`、`customer_addre
 另有经营审计表 `operation_logs`，合计26表。`payments.funding_source` 与 `refund_transactions.initiated_by` 直接包含在建表中，不另执行加列脚本。
 
 自动化测试使用随机隔离库读取同一份 `schema.sql`，需要初始数据的用例再执行 `seed.sql`；测试仅替换数据库选择，验证实际 SQL、登录/RBAC、重跑保留、并发及失败回滚。测试连接与环境约束见 [App运行说明](../docs/app-api.md)。
+
+购物袋增量脚本验证（2026-12-23）：在独立临时MySQL 8.0.28实例的新建测试库中先导入旧24表结构，再执行 `deploy/updates/2026-12-23-01-add-cart.sql`，成功创建customer_carts和cart_items，共26表。两表定义与完整schema.sql一致；没有连接或升级业务库，目标MySQL 8.4本次未验证。

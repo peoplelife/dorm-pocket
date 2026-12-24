@@ -1,6 +1,6 @@
 # 寝口袋后端工程
 
-> 寝口袋App共38个接口，HTTP入口位于 modules/app，共享规则位于 business；后台和AI分别位于 modules/admin、modules/ai，独立导入 /v3/api-docs/app。启动、两份SQL初始化、Redis和真实渠道边界见[App后端运行说明](docs/app-api.md)。下文保留模板系统/AI说明；当前工程不使用Flyway，应用启动不建表或改表。
+> 寝口袋App共43个接口（含CA01～CA05购物袋接口），HTTP入口位于 modules/app，共享规则位于 business；后台和AI分别位于 modules/admin、modules/ai，独立导入 /v3/api-docs/app。启动、完整SQL初始化、已有库增量更新、Redis和真实渠道边界见[App后端运行说明](docs/app-api.md)。下文保留模板系统/AI说明；当前工程不使用Flyway，应用启动和流水线不自动建表或改表。
 
 基于 Java 21、Spring Boot 3.5.6、Maven 和 MyBatis-Plus 的管理后台。沿用 `backend` 的非 AI 接口和前端 JSON 契约，使用 MySQL 基础表与 OAuth 关联表，并通过 Python AI 服务提供非流式聊天和基于会话的 SSE 对话接口。
 
@@ -19,7 +19,7 @@ admin-backend/
 │   │   ├── admin/               # 后台 controller/service/dto、专属 entity/mapper 与 JWT/RBAC
 │   │   ├── app/                 # App controller/service/dto/converter、Bearer、错误及端侧配置
 │   │   └── ai/                  # rag/evaluation/pageagent 入口及 Python HTTP/SSE client
-│   ├── business/                # account/shop/address/catalog/group/order/inventory/payment/refund/delivery
+│   ├── business/                # account/shop/address/catalog/cart/group/order/inventory/payment/refund/delivery
 │   ├── common/                  # Result、兼容异常、追踪、公共身份/权限契约
 │   └── config/                  # 全局 Mapper 扫描、MVC、Jackson、上传限制与 OpenAPI 汇总
 ├── src/main/resources/
@@ -28,16 +28,18 @@ admin-backend/
 │   ├── application-test.yml     # 部署测试环境MySQL/Redis/AI配置
 │   └── application-prod.yml     # 生产环境MySQL/Redis/AI配置
 ├── sql/
-│   ├── schema.sql              # 建库及24张完整表
+│   ├── schema.sql              # 建库及26张完整表
 │   └── seed.sql                # 全部种子，重跑保留现有数据
 └── src/test/                    # 镜像入口模块与共享领域的契约/业务测试
 ```
 
 调用方向为 `Controller → Service → Mapper → MySQL`。Controller 不直接访问数据库，Entity 不作为接口请求模型。当前业务规模下 Service 使用具体类并通过构造器注入。
 
+本人购物袋由 `business/cart` 管理，CA01～CA05查询及变更返回完整快照，价格和可售量读取现有商品目录；数据保存在 `customer_carts`、`cart_items`。App的Pinia仅缓存接口结果，退出不删除服务端购物袋；购物袋结算通过OR01的 `clearCart=true` 在新订单事务中扣除本次购买数量，立即购买、拼单和原单重放不扣袋。完整字段见[App接口设计](../docs/design/app-backend/接口设计.md)。
+
 ## 数据库初始化
 
-新库依次执行 [sql/schema.sql](sql/schema.sql)、[sql/seed.sql](sql/seed.sql)。前者创建 dorm_pocket 及后管6表、App17表、经营审计1表，支付/退款表直接含 funding_source、initiated_by；后者提供默认管理员哈希、角色、菜单、按钮权限、角色授权及App联调示例目录（1店铺、5分类、2商品、4规格及首次入库流水）。种子重跑只补缺失数据，保留现有密码、授权、商品资料、实存/占用与历史流水，不自动为现有人员分配经营角色或恢复已撤权项。初始登录信息及执行条件见 [SQL说明](sql/README.md)。已有库须单独核对结构，建表脚本不承担自动升级；当前不使用Flyway依赖、配置或生产迁移目录。示例参数不是正式经营规则，图片使用App随包静态资源，真实短信/支付仍须接入。
+新库依次执行 [sql/schema.sql](sql/schema.sql)、[sql/seed.sql](sql/seed.sql)。前者创建 dorm_pocket 及后管6表、App19表、经营审计1表，支付/退款表直接含 funding_source、initiated_by；后者提供默认管理员哈希、角色、菜单、按钮权限、角色授权及App联调示例目录（1店铺、5分类、2商品、4规格及首次入库流水）。种子重跑只补缺失数据，保留现有密码、授权、商品资料、实存/占用与历史流水，不自动为现有人员分配经营角色或恢复已撤权项。初始登录信息及执行条件见 [SQL说明](sql/README.md)。已有库按 [deploy/updates/](../deploy/updates/) 执行尚未应用的增量脚本，对应执行说明放在 [deploy/commands/](../deploy/commands/)；购物袋两表使用 [2026-12-23-01-add-cart.sql](../deploy/updates/2026-12-23-01-add-cart.sql)。完整建表脚本不承担已有库升级；当前不使用Flyway，应用启动和流水线不自动执行SQL。示例参数不是正式经营规则，图片使用App随包静态资源，真实短信/支付仍须接入。
 
 ## 启动
 
@@ -78,7 +80,7 @@ java -jar target/dorm-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=prod
 
 IDEA的Active profiles留空默认dev，填test或prod切换；原dorm profile已合并，不再使用prod,dorm。Spring Boot仍按标准优先级处理外部覆盖，若IDEA中已有同名环境变量/启动参数，移除旧配置后才会使用YAML中的值。文件随classpath加载，修改后重启；Java不会读取前端.env。
 
-后管6表、App17表和经营审计表按[SQL说明](sql/README.md)用两份SQL初始化；启动前核对目标库结构。Maven/JUnit自动化测试使用`src/test/resources/application-test.yml`中的H2隔离配置，不打入发布JAR；部署test仍连接主资源YAML中填写的MySQL。真实交易的MySQL/Redis回归使用独立临时实例，见[App运行说明](docs/app-api.md)。
+后管6表、App19表和经营审计表按[SQL说明](sql/README.md)用两份SQL初始化；启动前核对目标库结构。Maven/JUnit自动化测试使用`src/test/resources/application-test.yml`中的H2隔离配置，不打入发布JAR；部署test仍连接主资源YAML中填写的MySQL。真实交易的MySQL/Redis回归使用独立临时实例，见[App运行说明](docs/app-api.md)。
 
 ## Apifox 接口文档
 
@@ -134,6 +136,8 @@ IDEA的Active profiles留空默认dev，填test或prod切换；原dorm profile�
 mvn -ntp clean test
 mvn -ntp package
 ```
+
+购物袋相关33项后端检查及真实HTTP/H5联调的实际结果见[购物袋验证记录](docs/app-api.md#购物袋交付验证2026-12-23)，历史重构验收不代替本次结果。
 
 模板测试按各测试的 `@ActiveProfiles` 激活 `test` 及必要的 `unit-test` 安全链，H2 仅覆盖模板映射与契约。App 真实 MySQL/Redis 测试按[运行说明](docs/app-api.md)使用隔离实例与测试环境变量；缺少外部依赖时明确跳过，不能据 H2 结果认定交易锁或Redis脚本通过。本次重构已通过 JDK21 全量测试与 JAR 打包，隔离 MySQL/Redis 回归及验证范围见[验收记录](docs/module-architecture.md#6-编码与测试)。
 

@@ -29,10 +29,13 @@ DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/ai_agent_cour
 REDIS_URL=redis://localhost:6379/0
 DEFAULT_LLM_PROVIDER=deepseek
 DEFAULT_MODEL=deepseek-chat
+SUPPORTED_MODELS=deepseek-chat
 DEEPSEEK_API_KEY=your-api-key
 ```
 
-配置项及默认值见 [`app/core/config.py`](app/core/config.py)。先启动 PostgreSQL 和 Redis；首次运行及更新数据库结构时统一执行：
+配置项及默认值见 [`app/core/config.py`](app/core/config.py)。保留 DeepSeek、OpenAI 和 Qwen 的厂商连接配置及模型类型，供后续接入；当前已实现的生成模型适配为 DeepSeek。`SUPPORTED_MODELS` 是以英文逗号分隔的启用模型，默认仅 `deepseek-chat`，`DEFAULT_MODEL` 必须在该列表中。模型前缀路由保留 DeepSeek、Qwen 和 GPT 的识别，配置不限定为单一厂商；实际调用仍需对应 Provider 实现，尚未接入的厂商会明确报错。未知模型不会回退到 DeepSeek。修改配置后重启服务生效。
+
+先启动 PostgreSQL 和 Redis；首次运行及更新数据库结构时统一执行：
 
 ```bash
 uv run alembic upgrade head
@@ -113,3 +116,7 @@ uv run python -m unittest tests.test_rag_conversations_postgres -v
 接口业务编排服务保留在 `app/services/`：`rag_management_service.py` 编排知识库和文档管理，`rag_retrieval_service.py` 承担检索，`rag_conversation_service.py` 承担会话和流式生成。文档解析、切分及提示词服务分别归属 `app/document_parsing/`、`app/document_chunking/`、`app/prompts/`。
 
 答案生成能力位于 `app/answer_generation/service.py`，统一复用 LLM Provider；未指定模型时读取公共配置 `DEFAULT_MODEL`，调用方也可以传入已支持的模型。RAG 会话只负责检索、Prompt 组装和消息持久化，其他 Agent 或评测流程可复用生成器并传入自己的 Prompt 消息。
+
+正式 RAG 与答案评测共用 [回答输入构造](app/rag/answering.py)，统一来源编号、每条前 1200 字符、`rag_qa@v1` 和无证据回复；会话历史、持久化及评测打分仍由各自业务服务编排。RAG 和页面 Agent 共用 [流等待工具](app/utils/streaming.py) 处理心跳、总时限和取消清理，业务错误事件及状态更新留在调用方。
+
+未接入的问答缓存、限流函数及对应配置已删除；Redis 继续用于页面生成工作区。

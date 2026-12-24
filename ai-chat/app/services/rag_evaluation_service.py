@@ -10,9 +10,9 @@ from app.dependencies.pagination import Page
 from app.answer_generation.service import answer_generator
 from app.llm.errors import LLMProviderError
 from app.core.logging import get_logger
-from app.prompts.rag import RAG_QA_PROMPT_ID, RAG_QA_PROMPT_VERSION
 from app.prompts.service import prompt_service
 from app.models.rag_evaluation import EvaluationCase, EvaluationDataset, EvaluationResult, EvaluationRun
+from app.rag.answering import build_rag_answer_input
 from app.rag_evaluation.schemas import AnswerJudgment, Evidence, RetrievedItem
 from pydantic import ValidationError
 from app.rag_evaluation.service import evaluate_retrieval
@@ -152,20 +152,17 @@ class RagEvaluationService:
                     )
                     values.update(asdict(metrics))
                 if request.generate_answers:
-                    context = "\n".join(
-                        f"[{index}] {item.file_name}: {item.content[:1200]}"
-                        for index, item in enumerate(retrieved.items, 1)
+                    answer_input = build_rag_answer_input(
+                        question=snapshot["question"],
+                        sources=[(item.file_name, item.content) for item in retrieved.items],
                     )
-                    if not retrieved.items:
-                        values.update(generated_answer="根据当前知识库无法确认。", generation_status="completed")
+                    context = answer_input.context
+                    if answer_input.fallback_answer is not None:
+                        values.update(generated_answer=answer_input.fallback_answer, generation_status="completed")
                     else:
-                        messages = prompt_service.render_by_prompt_id(
-                            prompt_id=RAG_QA_PROMPT_ID, version=RAG_QA_PROMPT_VERSION,
-                            variables={"user_question": snapshot["question"], "retrieved_context": context},
-                        )
-                        generated = await self.generator.generate(messages, max_tokens=1500)
+                        generated = await self.generator.generate(answer_input.messages, max_tokens=1500)
                         values.update(generated_answer=generated.content, generation_model=generated.model,
-                                      prompt_version=f"{RAG_QA_PROMPT_ID}@{RAG_QA_PROMPT_VERSION}",
+                                      prompt_version=answer_input.prompt_version,
                                       generation_status="completed", generation_details={"context": context})
                     try:
                         judged = await self._judge_answer(

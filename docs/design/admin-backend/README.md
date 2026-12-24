@@ -39,7 +39,7 @@
 
 公共文件删除会检查规范化本地路径是否被分类图标、商品主图或成交明细快照引用；仍有引用时返回参数业务错误并保留文件。经营上传界面不提供自动删除旧图片的操作，替换主图不会清理历史文件。
 
-数据库只维护 [schema.sql](../../../admin-backend/sql/schema.sql) 和 [seed.sql](../../../admin-backend/sql/seed.sql)，执行条件见[数据库说明](../../../admin-backend/sql/README.md)。新库先建库及24张完整表（含审计、支付资金来源和退款触发来源），再导入全部种子；重跑种子保留现有密码、授权、商品资料、库存及流水。当前后端不使用Flyway或生产版本迁移，应用启动不建表或改表；已有库另行核对结构，不将建表脚本当作自动升级。开发任务没有连接实际经营库或执行部署。
+完整初始化使用 [schema.sql](../../../admin-backend/sql/schema.sql) 和 [seed.sql](../../../admin-backend/sql/seed.sql)，执行条件见[数据库说明](../../../admin-backend/sql/README.md)。新库先建库及26张完整表（后管6表、App19表、经营审计1表，含支付/退款来源字段），再导入全部种子；重跑种子保留现有密码、授权、商品资料、库存及流水。已有库增量SQL只维护在 [deploy/updates/](../../../deploy/updates/)，对应命令放在 [deploy/commands/](../../../deploy/commands/)；购物袋两表按[本次命令文档](../../../deploy/commands/2026-12-23-01-add-cart.md)启用，不重跑完整建表脚本。当前后端不使用Flyway，应用启动和流水线不自动改表；本次开发未连接实际经营库或执行部署。
 
 ## 验证入口
 

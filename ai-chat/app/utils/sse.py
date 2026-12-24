@@ -28,27 +28,3 @@ def format_sse(
         lines.append(f"data: {line}")
 
     return "\n".join(lines) + "\n\n"
-
-
-def format_done_event(data: dict | None = None) -> str:
-    return format_sse(
-        event="done",
-        data=data or {
-            "finish_reason": "stop"
-        },
-    )
-
-
-def format_error_event(
-    message: str,
-    code: int = 50000,
-    detail: dict | None = None,
-) -> str:
-    return format_sse(
-        event="error",
-        data={
-            "code": code,
-            "message": message,
-            "detail": detail or {},
-        },
-    )

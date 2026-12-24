@@ -8,12 +8,12 @@ from app.core.exceptions import AppException, ErrorCode
 from app.core.logging import get_logger
 from app.llm.errors import LLMProviderError
 from app.llm.schemas import LLMMessage, LLMRole
-from app.prompts.rag import RAG_QA_PROMPT_ID, RAG_QA_PROMPT_VERSION
 from app.repositories.rag_repository import rag_repository
 from app.schemas.rag_conversation import RagConversationResponse, RagMessageResponse, RagMessagePage, RagMessageSourceResponse
-from app.prompts.service import prompt_service
+from app.rag.answering import build_rag_answer_input
 from app.services.rag_retrieval_service import rag_retrieval_service
 from app.utils.sse import format_sse
+from app.utils.streaming import heartbeat_stream
 
 SSE_HEARTBEAT_SECONDS = 15
 GENERATION_TIMEOUT_SECONDS = 180
@@ -158,15 +158,12 @@ class RagConversationService:
                         query=content, top_k=5,
                     )
                     source_items = preview.items
-                    evidence = "\n".join(f"[{i}] {item.file_name}: {item.content[:1200]}" for i, item in enumerate(source_items, 1))
+                    answer_input = build_rag_answer_input(
+                        question=content, sources=[(item.file_name, item.content) for item in source_items],
+                    )
                     if source_items:
-                        rendered_prompt = prompt_service.render_by_prompt_id(
-                            prompt_id=RAG_QA_PROMPT_ID,
-                            version=RAG_QA_PROMPT_VERSION,
-                            variables={"user_question": content, "retrieved_context": evidence},
-                        )
-                        prompt.append(rendered_prompt[0])
-                        assistant.prompt_version = f"{RAG_QA_PROMPT_ID}@{RAG_QA_PROMPT_VERSION}"
+                        prompt.append(answer_input.messages[0])
+                        assistant.prompt_version = answer_input.prompt_version
                         # 保存来源快照，保证以后查历史时仍知道这次回答引用了什么。
                         await self.repository.create_message_sources(session, message_id=assistant.id, items=source_items)
                         await session.commit()
@@ -175,7 +172,7 @@ class RagConversationService:
                     session, owner_id=owner_id, conversation_id=conversation_id, before_seq=user.seq, limit=12,
                 )
                 prompt.extend(LLMMessage(role=LLMRole(row.role), content=row.content) for row in history)
-                prompt.append(rendered_prompt[1] if source_items else LLMMessage(role=LLMRole.USER, content=content))
+                prompt.append(answer_input.messages[1] if source_items else LLMMessage(role=LLMRole.USER, content=content))
                 await session.commit()
                 # 先把检索来源发给客户端；它与后续模型文本分开处理。
                 yield format_sse({"assistantMessageId": str(assistant.id), "items": [
@@ -184,9 +181,9 @@ class RagConversationService:
                      "excerpt": item.content[:1200], "available": True}
                     for i, item in enumerate(source_items, 1)
                 ]}, event="sources")
-                if conversation.knowledge_base_id and not source_items:
+                if conversation.knowledge_base_id and answer_input.fallback_answer is not None:
                     # 没有检索到证据时保守回答，不让模型凭空补知识库内容。
-                    answer = "根据当前知识库无法确认。"
+                    answer = answer_input.fallback_answer
                     completed = await self.repository.complete_assistant_message(
                         session, assistant_id=assistant_id, content=answer,
                         finish_reason="insufficient_evidence", usage=usage,
@@ -280,40 +277,23 @@ class RagConversationService:
 
         async def events():
             nonlocal timed_out
-            stream = generate()
-            pending = None
-            # 等待模型期间定时发 SSE 注释心跳，同时限制整次生成的最长时间。
-            deadline = asyncio.get_running_loop().time() + GENERATION_TIMEOUT_SECONDS
             try:
-                while True:
-                    if pending is None:
-                        pending = asyncio.create_task(anext(stream))
-                    remaining = deadline - asyncio.get_running_loop().time()
-                    if remaining <= 0:
-                        timed_out = True
-                        pending.cancel()
-                        await asyncio.gather(pending, return_exceptions=True)
-                        yield format_sse({"assistantMessageId": str(assistant_id),
-                                          "code": int(ErrorCode.RAG_GENERATION_FAILED),
-                                          "message": "Generation timed out", "retryable": True,
-                                          "traceId": trace_id}, event="error")
-                        return
-                    done, _ = await asyncio.wait({pending}, timeout=min(SSE_HEARTBEAT_SECONDS, remaining))
-                    if not done:
-                        if asyncio.get_running_loop().time() < deadline:
-                            yield ": ping\n\n"
-                        continue
+                async with heartbeat_stream(
+                    generate(), heartbeat_seconds=SSE_HEARTBEAT_SECONDS,
+                    timeout_seconds=GENERATION_TIMEOUT_SECONDS,
+                ) as stream:
                     try:
-                        event = pending.result()
-                    except StopAsyncIteration:
-                        return
-                    pending = None
-                    yield event
-            finally:
-                if pending is not None:
-                    pending.cancel()
-                    await asyncio.gather(pending, return_exceptions=True)
-                await stream.aclose()
+                        async for event in stream:
+                            yield ": ping\n\n" if event is None else event
+                    except TimeoutError:
+                        # 先标记超时，再由公共流工具取消生成并保存部分回答。
+                        timed_out = True
+                        raise
+            except TimeoutError:
+                yield format_sse({"assistantMessageId": str(assistant_id),
+                                  "code": int(ErrorCode.RAG_GENERATION_FAILED),
+                                  "message": "Generation timed out", "retryable": True,
+                                  "traceId": trace_id}, event="error")
 
         return events()
 

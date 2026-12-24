@@ -7,17 +7,17 @@ from app.llm.schemas import LLMProviderName
 class LLMProviderFactory:
     @staticmethod
     def create(provider: LLMProviderName | str | None = None) -> BaseLLMProvider:
-        provider_name = provider or infer_provider_from_model(settings.default_model)
+        provider_name = provider if provider is not None else settings.default_llm_provider
 
-        if isinstance(provider_name, str):
-            provider_name = LLMProviderName(provider_name)
+        if isinstance(provider_name, LLMProviderName):
+            provider_name = provider_name.value
 
         if provider_name == LLMProviderName.DEEPSEEK:
             return DeepSeekProvider()
 
         
 
-        raise ValueError(f"不支持的 LLM Provider：{provider_name}")
+        raise ValueError(f"暂未接入模型厂商：{provider_name}")
 
 
 def infer_provider_from_model(model: str) -> LLMProviderName:
@@ -30,4 +30,4 @@ def infer_provider_from_model(model: str) -> LLMProviderName:
     if model.startswith("gpt"):
         return LLMProviderName.OPENAI
 
-    return LLMProviderName.DEEPSEEK
+    raise ValueError(f"无法识别模型所属厂商：{model}")

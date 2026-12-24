@@ -1,6 +1,6 @@
 # RAG 在线评测进度
 
-更新日期：2026-11-05。此文件是评测功能的进度来源；每次改动后同步更新完成项、验证结果和下一步。
+更新日期：2026-12-24。此文件是评测功能的进度来源；每次改动后同步更新完成项、验证结果和下一步。
 
 ## 当前可用范围
 
@@ -134,3 +134,10 @@ uv run python -m unittest tests.test_rag_evaluation_postgres
 - 未完成浏览器操作验收、真实 Embedding 调用及其他部署环境验证。
 
 2026-11-05：单题报告改为“首个命中排名：第 N 名”，零分显示“未命中”，未评分保持原样；汇总 MRR 计算不变。
+
+## 2026-12-24 公共回答输入与流式整理
+
+- 正式 RAG 和答案评测改为复用 `app/rag/answering.py`，统一来源编号、文件名、前 1200 字符上下文、`rag_qa@v1` 和无证据回复；Prompt 原文、会话历史和评测计分口径保持原样。
+- RAG 与页面 Agent 共用 `app/utils/streaming.py`，处理心跳、总时限和任务清理。超时后的部分回答、数据库状态及 SSE 错误仍由对应服务处理。
+- 相关检查：`uv run --no-sync python -m unittest tests.test_rag_prompt tests.test_rag_evaluation tests.test_rag_conversations`，43 项通过；共享流工具 `tests.test_streaming` 6 项通过；两处流接线后执行 `tests.test_rag_conversations tests.test_page_agent_service tests.test_page_agent_api`，43 项通过。测试使用现有模型/存储替身，未连接业务数据库或调用真实模型。
+- 未改变评测 API、表结构、Java 转发或前端；真实模型、浏览器及目标部署环境的待办继续保留。下一步仍按上方既有评测验收执行。

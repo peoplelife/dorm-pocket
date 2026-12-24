@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import AsyncIterator
 
 from redis.asyncio import Redis
@@ -15,6 +14,7 @@ from app.schemas.page_agent import (
 )
 from app.repositories.page_agent_repository import clear_workspace, load_workspace, save_workspace, start_generation
 from app.utils.sse import format_sse
+from app.utils.streaming import heartbeat_stream
 
 
 logger = get_logger(__name__)
@@ -41,9 +41,6 @@ class PageGenerationService:
         request: PageAgentMessageRequest,
         trace_id: str,
     ) -> AsyncIterator[str]:
-        pending = None
-        stream = None
-        generation_token = None
         try:
             generation_token = await start_generation(redis, owner_id)
             workspace = await load_workspace(redis, owner_id)
@@ -59,31 +56,26 @@ class PageGenerationService:
                 {"traceId": trace_id, "stage": "analyzing", "message": "正在分析页面需求"},
                 event="status",
             )
-            stream = self.agent.stream(request.content, current_page_spec=workspace.page_spec, history=history)
-            deadline = asyncio.get_running_loop().time() + GENERATION_TIMEOUT_SECONDS
-            while True:
-                if pending is None:
-                    pending = asyncio.create_task(anext(stream))
-                remaining = deadline - asyncio.get_running_loop().time()
-                if remaining <= 0:
-                    pending.cancel()
-                    await asyncio.gather(pending, return_exceptions=True)
-                    raise AppException("页面生成超时，请稍后重试", code=ErrorCode.AGENT_RUN_FAILED, status_code=504)
-                done, _ = await asyncio.wait({pending}, timeout=min(SSE_HEARTBEAT_SECONDS, remaining))
-                if not done:
-                    yield ": ping\n\n"
-                    continue
-                event = pending.result()
-                pending = None
-                if isinstance(event, PageAgentResult):
-                    result = event
-                    break
-                if isinstance(event, PageAgentTextDelta):
-                    yield format_sse({"content": event.content}, event="message")
-                elif isinstance(event, PageAgentReasoningDelta):
-                    yield format_sse({"content": event.content}, event="reasoning")
-                else:
-                    yield format_sse({**event.model_dump(), "traceId": trace_id}, event="status")
+            async with heartbeat_stream(
+                self.agent.stream(request.content, current_page_spec=workspace.page_spec, history=history),
+                heartbeat_seconds=SSE_HEARTBEAT_SECONDS,
+                timeout_seconds=GENERATION_TIMEOUT_SECONDS,
+            ) as stream:
+                try:
+                    async for event in stream:
+                        if event is None:
+                            yield ": ping\n\n"
+                        elif isinstance(event, PageAgentResult):
+                            result = event
+                            break
+                        elif isinstance(event, PageAgentTextDelta):
+                            yield format_sse({"content": event.content}, event="message")
+                        elif isinstance(event, PageAgentReasoningDelta):
+                            yield format_sse({"content": event.content}, event="reasoning")
+                        else:
+                            yield format_sse({**event.model_dump(), "traceId": trace_id}, event="status")
+                except TimeoutError as error:
+                    raise AppException("页面生成超时，请稍后重试", code=ErrorCode.AGENT_RUN_FAILED, status_code=504) from error
             next_workspace = working.model_copy(deep=True)
             next_workspace.messages.append(PageAgentWorkspaceMessage(role="assistant", content=result.assistant_message, reasoning_content=result.reasoning_content))
             next_workspace.messages = next_workspace.messages[-40:]
@@ -125,11 +117,5 @@ class PageGenerationService:
                 },
                 event="error",
             )
-        finally:
-            if pending is not None and not pending.done():
-                pending.cancel()
-                await asyncio.gather(pending, return_exceptions=True)
-            if stream is not None:
-                await stream.aclose()
 
 page_generation_service = PageGenerationService()

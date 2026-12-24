@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,13 +29,14 @@ class Settings(BaseSettings):
     deepseek_base_url: str = Field(default="https://api.deepseek.com")
 
     default_model: str = Field(default="deepseek-chat")
-    supported_models: str = Field(default="deepseek-chat,qwen-plus,gpt-4o-mini")
+    supported_models: str = Field(default="deepseek-chat")
 
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        hide_input_in_errors=True,
     )
     database_url: str = Field(
         default="postgresql+asyncpg://postgres:postgres@localhost:5432/ai_agent_course"
@@ -45,9 +46,6 @@ class Settings(BaseSettings):
     database_max_overflow: int = Field(default=10, ge=0)
 
     redis_url: str = Field(default="redis://:redis123@localhost:6379/0")
-    redis_default_ttl_seconds: int = Field(default=300)
-    rate_limit_window_seconds: int = Field(default=60)
-    rate_limit_max_requests: int = Field(default=20)
 
     default_llm_provider: str = Field(default="deepseek")
 
@@ -68,6 +66,12 @@ class Settings(BaseSettings):
             for model in self.supported_models.split(",")
             if model.strip()
         ]
+
+    @model_validator(mode="after")
+    def validate_model_configuration(self) -> "Settings":
+        if self.default_model not in self.supported_model_list:
+            raise ValueError("默认模型 DEFAULT_MODEL 必须包含在启用模型列表 SUPPORTED_MODELS 中")
+        return self
 
 
 @lru_cache
