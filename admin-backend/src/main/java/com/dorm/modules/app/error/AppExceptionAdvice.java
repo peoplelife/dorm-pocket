@@ -30,7 +30,8 @@ public class AppExceptionAdvice {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Result<Void>> business(
             BusinessException error, HttpServletRequest request) {
-        var response = ResponseEntity.status(AppError.from(error.reason()).status());
+        var response = ResponseEntity.status(AppError.from(error.reason()).status())
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON);
         if (AppError.from(error.reason()).code() == 42901) response.header("Retry-After", "60");
         return response.body(
                 Result.fail(

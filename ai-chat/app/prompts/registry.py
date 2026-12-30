@@ -3,6 +3,10 @@ from app.prompts.page_generation import PAGE_GENERATION_PROMPT, PAGE_GENERATION_
 from app.prompts.page_generation_summary import PAGE_GENERATION_SUMMARY_PROMPT
 from app.prompts.rag import RAG_QA_PROMPT_V1
 from app.prompts.rag_evaluation import RAG_EVALUATION_PROMPT
+from app.prompts.shopping_assistant import (
+    SHOPPING_ASSISTANT_PROMPT, SHOPPING_ASSISTANT_PROMPT_V2,
+    SHOPPING_ASSISTANT_PROMPT_V3, SHOPPING_ASSISTANT_PROMPT_V4, SHOPPING_ASSISTANT_PROMPT_V5,
+)
 
 
 class PromptRegistry:
@@ -48,3 +52,8 @@ prompt_registry.register(PAGE_GENERATION_PROMPT)
 prompt_registry.register(PAGE_GENERATION_PROMPT_V2)
 prompt_registry.register(PAGE_GENERATION_PROMPT_V3)
 prompt_registry.register(PAGE_GENERATION_SUMMARY_PROMPT)
+prompt_registry.register(SHOPPING_ASSISTANT_PROMPT)
+prompt_registry.register(SHOPPING_ASSISTANT_PROMPT_V2)
+prompt_registry.register(SHOPPING_ASSISTANT_PROMPT_V3)
+prompt_registry.register(SHOPPING_ASSISTANT_PROMPT_V4)
+prompt_registry.register(SHOPPING_ASSISTANT_PROMPT_V5)

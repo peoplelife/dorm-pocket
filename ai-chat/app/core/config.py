@@ -12,6 +12,11 @@ class Settings(BaseSettings):
     debug: bool = Field(default=True)
 
     rag_service_token: str = Field(default="")
+    assistant_business_base_url: str = Field(default="http://127.0.0.1:3000")
+    assistant_session_ttl_seconds: int = Field(default=1800, ge=60)
+    assistant_max_model_rounds: int = Field(default=4, ge=1, le=4)
+    assistant_max_tool_calls: int = Field(default=8, ge=1, le=8)
+    assistant_timeout_seconds: float = Field(default=27, gt=0, le=27)
     rag_document_root: str = Field(default="")
     rag_embedding_base_url: str = Field(default="")
     rag_embedding_api_key: str = Field(default="")

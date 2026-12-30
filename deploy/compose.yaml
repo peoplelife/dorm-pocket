@@ -77,8 +77,52 @@ services:
       retries: 12
     restart: unless-stopped
 
+  # 首次启动前按部署说明手工执行 Alembic 迁移。
+  ai:
+    image: ${IMAGE_PREFIX:?请填写 IMAGE_PREFIX}/ai:${IMAGE_TAG:?请填写已发布镜像的提交SHA}
+    environment:
+      APP_ENV: production
+      DEBUG: 'false'
+      DATABASE_URL: postgresql+asyncpg://dorm_pocket_ai:${POSTGRES_PASSWORD:-}@postgres:5432/dorm_pocket_ai
+      REDIS_URL: redis://redis:6379/0
+      ASSISTANT_BUSINESS_BASE_URL: http://api:3000
+      RAG_SERVICE_TOKEN: ${RAG_SERVICE_TOKEN:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEFAULT_LLM_PROVIDER: ${DEFAULT_LLM_PROVIDER:-deepseek}
+      DEFAULT_MODEL: ${DEFAULT_MODEL:-deepseek-chat}
+      SUPPORTED_MODELS: ${SUPPORTED_MODELS:-deepseek-chat}
+      ASSISTANT_SESSION_TTL_SECONDS: '1800'
+      ASSISTANT_MAX_MODEL_ROUNDS: '4'
+      ASSISTANT_MAX_TOOL_CALLS: '8'
+      ASSISTANT_TIMEOUT_SECONDS: '27'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # 完整 Alembic 迁移链依赖 pgvector，数据库只在内部网络访问。
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: dorm_pocket_ai
+      POSTGRES_USER: dorm_pocket_ai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 12
+    restart: unless-stopped
+
 # 命名卷在容器替换后保留数据；备份仍需另外安排。
 volumes:
   mysql-data:
   redis-data:
   uploads:
+  postgres-data:

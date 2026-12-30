@@ -1,3 +1,7 @@
+from pathlib import Path
+from traceback import walk_tb
+
+import httpx
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -14,9 +18,21 @@ logger = get_logger(__name__)
 def register_exception_handlers(app: FastAPI):
     @app.exception_handler(AppException)
     async def app_exception_handler(request: Request, exc: AppException):
+        causes = []
+        cause = exc
+        while cause is not None:
+            frames = [
+                f"{Path(frame.f_code.co_filename).name}:{line}:{frame.f_code.co_name}"
+                for frame, line in walk_tb(cause.__traceback__)
+            ]
+            detail = {"type": type(cause).__name__, "frames": frames[-3:]}
+            if isinstance(cause, httpx.HTTPStatusError):
+                detail["http_status"] = cause.response.status_code
+            causes.append(detail)
+            cause = cause.__cause__
         logger.warning(
-            f"app_exception path={request.url.path} "
-            f"code={exc.code} message={exc.message}"
+            "app_exception path=%s code=%s message=%s causes=%s",
+            request.url.path, exc.code, exc.message, causes,
         )
 
         return JSONResponse(

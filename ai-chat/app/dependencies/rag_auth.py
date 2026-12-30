@@ -1,10 +1,10 @@
-import secrets
 from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException
 
 from app.core.config import Settings, get_settings
+from app.dependencies.service_auth import verify_service_credentials
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,14 +17,8 @@ async def get_rag_principal(
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
     settings: Settings = Depends(get_settings),
 ) -> RagPrincipal:
-    if not settings.rag_service_token.strip():
-        raise HTTPException(status_code=503, detail="RAG service authentication is not configured")
-    if not x_service_token:
-        raise HTTPException(status_code=401, detail="Missing service credentials")
-    if not secrets.compare_digest(
-        x_service_token.encode("utf-8"), settings.rag_service_token.encode("utf-8")
-    ):
-        raise HTTPException(status_code=403, detail="Invalid service credentials")
+    verify_service_credentials(x_service_token, settings.rag_service_token,
+                               unavailable_message="RAG service authentication is not configured")
     if (
         not x_user_id
         or x_user_id != x_user_id.strip()

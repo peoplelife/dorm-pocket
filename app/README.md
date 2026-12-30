@@ -7,7 +7,7 @@ npm ci
 npm run dev:h5
 ```
 
-用户端直接使用 [admin-backend 的43个App接口](../admin-backend/docs/app-api.md)，字段与类型遵循 [新接口设计2.8](../docs/design/app-backend/接口设计.md) 及实际 App Controller/DTO。请求层不转换旧字段或旧响应，旧 `backend/` 工程已删除。
+用户端直接使用 [admin-backend 的49个App接口](../admin-backend/docs/app-api.md)，字段与类型遵循 [新接口设计2.8](../docs/design/app-backend/接口设计.md) 及实际 App Controller/DTO。请求层不转换旧字段或旧响应，旧 `backend/` 工程已删除。
 
 先按后端说明配置并启动 `admin-backend/`，默认端口3000。H5请求同源 `/api/v1/app`，开发代理去掉 `/api` 后转发至 `http://localhost:3000/v1/app`，保留原始Host（含端口）使其与Origin一致。生产站点也须将 `/api/v1/app/**` 转发为后端 `/v1/app/**`，保留Host、Authorization、Content-Type、X-Client-Type、Idempotency-Key等请求头；Nginx可用`proxy_set_header Host $http_host`。若网关必须改写Host，则在后端所选环境YAML的`dorm.app.allowed-origins`填写实际前端来源，避免登录POST被CORS拒绝。
 
@@ -47,7 +47,7 @@ HBuilderX导入含package.json的 `app/`。先运行对应CLI命令生成目标�
 ## 请求和认证
 
 - `src/types/api/` 定义全部新DTO及逐字段中文说明；ID与团版本使用字符串、金额整数分、时间UTC。
-- `src/api/` 封装43个接口，包括短信、支付和退款。统一校验数字 `Result(code,data,message,success,traceId,timestamp,details)` 并解包data，不回退旧响应。有效外层timestamp校准 `serverNow()`，供团倒计时使用。
+- `src/api/` 封装49个接口，包括短信、支付和退款。统一校验数字 `Result(code,data,message,success,traceId,timestamp,details)` 并解包data，不回退旧响应。有效外层timestamp校准 `serverNow()`，供团倒计时使用。
 - H5、iOS、Android统一发送 `Authorization: Bearer <sessionToken>`，匿名不发空头，不启用cookie凭证，不获取CSRF。X-Client-Type由请求层确定为h5/ios/android，原生按实际系统信息判端。
 - 接口失败由请求层Toast展示message（无图标、3秒、无遮罩）。`ApiError` 保留HTTP状态、数字业务码、traceId、details及Retry-After；网络与格式错误使用本地标识。HTML不显示为业务内容。页面不重复提示同一错误，不显示通用重试按钮。
 - 请求默认显示全局加载弹窗，并发全部结束后关闭；`loading:false` 只取消该请求的加载，不改变错误反馈或其他计数。首页读取使用骨架屏，后台支付查询可静默加载。
@@ -93,15 +93,17 @@ HBuilderX导入含package.json的 `app/`。先运行对应CLI命令生成目标�
 
 ## 页面悬浮助手
 
-所有业务页面（含登录/注册）通过公共 `PageShell.vue` 渲染 `FloatingAssistant.vue`。使用用户提供的透明角色素材，约64px展示；支持触摸/鼠标拖动、松手就近吸边。点击形象或“问问我”打开 `AssistantSheet.vue` 静态弹窗，按 Figma `214:30` 还原；不新增原生插件。
+所有业务页面（含登录/注册）通过公共 `PageShell.vue` 渲染 `FloatingAssistant.vue`。使用用户提供的透明角色素材，约64px展示；支持触摸/鼠标拖动、松手就近吸边。点击形象或“问问我”打开 `AssistantSheet.vue` 导购弹窗，按 Figma `214:30` 还原；不新增原生插件。
 
 头顶“问问我”提示使用用户提供的透明气泡，分离大气泡与两个圆点，气泡主体约80×60px，文字由代码叠加。进入页面约1.2秒后依次出现圆点、弹出回弹的气泡，停留后上浮淡出，整轮约4秒；角色轻微上跳。两次提示至少间隔60秒，间隔在本次运行中跨页面共享，不写入磁盘。左右停靠时气泡朝页面内侧展开，底图镜像、文字保持正向；拖动、点击或键盘出现时隐藏，顶部不足86px时暂不显示。弹窗打开时隐藏角色与提示，关闭后恢复原位置；减弱动态效果偏好下静态展示并定时消失。
 
-弹窗复用 `BottomSheet.vue`，通过可选 header 插槽自定义标题栏，不改变支付弹窗的默认标题。聊天区域可独立滚动，底部快捷问题与输入栏固定，支持安全区和 H5 可见视口适配。收起箭头、遮罩、H5 Escape 可关闭。头像、商品图与按钮 SVG 来自该 Figma 文件，保存在 `src/static/assistant/`。消息、称呼、商品及金额均为设计稿静态示例，不代表真实报价或确认配送费规则；快捷问题仅填入本地输入框，发送、语音、加购提示“功能暂未开放”，不发请求、不修改购物袋、不保存对话。
+弹窗复用 `BottomSheet.vue`，沿用主题、公共输入框和按钮。公开文字通过 AIG03 SSE 实时追加，done前不允许加购，卡片与金额取最终服务端结果。面板底部随文字和卡片增长滚动；用户上翻暂停，回到底部或自己发送恢复。关闭只隐藏并继续接收，换号/退出取消流并清本地状态。“新对话”切换空白上下文，不调用DELETE，旧聊天可从轻量“历史对话”入口切换或加载更早消息；首次打开可读取最近会话。历史长期保存在Python PostgreSQL，Pinia只缓存当前页和草稿。32秒超时、不自动重试，流关闭全局loading，OBS01静默。加购仍先CA01/CT04预检，再一次CA02更新购物袋快照。
 
-Pinia的`assistant` store在页面切换期间共享位置，普通本地存储仅保存版本、左右侧、相对高度，不保存身份或对话。窗口变化后重新限制到宽度不超过560px的内容区域，避开顶部安全区、底部导航/操作栏及键盘；手势超过8px后不会作为点击处理，隐藏/卸载页面时清理监听。悬浮层低于支付等业务弹窗；系统权限框、原生支付SDK及启动页不属于本组件覆盖范围。
+公共 request.ts 复用同一API地址、Bearer、clientType、401清理和错误提示。H5用uni.request分块和连续UTF-8解码；Android/iOS用内置plus.net.XMLHttpRequest读取累计responseText的增量，不新增原生插件。协议见[技术设计](../寝口袋_AI导购助手技术设计文档.md#assistant-history-stream)。原生增量回调、键盘与触摸仍需真机验收。
 
-`tests/floating-assistant.test.mjs`验证边界、吸边、偏好恢复与点击/拖动判定；`tests/floating-assistant.spec.ts`验证各页面展示、跨页/刷新记忆、旧收起缓存兼容、尺寸变化、键盘与支付弹窗，以及气泡消失、提示间隔、左右位置、点击打开弹窗和减弱动态效果。`tests/assistant-sheet.spec.ts`验证静态弹窗、本地输入、关闭恢复、窄屏滚动及操作不发请求。H5检查不等于iOS/Android真机验证，App仍须分别验收触摸、键盘、安全区、横竖屏及返回导航。
+Pinia的`assistant` store跨页面共享悬浮位置，普通本地缓存只保存版本、左右侧和相对高度，不存身份或聊天。
+
+`tests/floating-assistant.test.mjs`验证边界、吸边、偏好恢复与点击/拖动判定；`tests/floating-assistant.spec.ts`验证各页面展示、跨页/刷新记忆、旧收起缓存兼容、尺寸变化、键盘与支付弹窗，以及气泡消失、提示间隔、左右位置、点击打开弹窗和减弱动态效果。`tests/assistant-sheet.spec.ts`验证动态推荐、单次CA02、关闭重开、访客登录及窄屏交互；`tests/assistant-chat.test.mjs`验证会话与组合状态、预检和账号迟到响应。H5检查不等于iOS/Android真机验证，App仍须分别验收触摸、键盘、安全区、横竖屏及返回导航。
 
 本次H5回归另发现：首页进入商品再返回时，原有`UiIcon`图片挂载可能报`clientWidth`/`appendChild`为空；临时移除悬浮组件后仍能复现，本次未修改首页加载流程。悬浮返回恢复测试使用分类页→商品→返回路径。
 

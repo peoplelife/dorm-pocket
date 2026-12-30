@@ -41,15 +41,7 @@ public class AiServiceClient {
             @Value("${app.ai-rag.connect-timeout:3s}") Duration connectTimeout,
             @Value("${app.ai-rag.read-timeout:60s}") Duration readTimeout,
             ObjectMapper objectMapper) {
-        JdkClientHttpRequestFactory requestFactory =
-                new JdkClientHttpRequestFactory(
-                        HttpClient.newBuilder()
-                                .connectTimeout(connectTimeout)
-                                .version(HttpClient.Version.HTTP_1_1)
-                                .build());
-        requestFactory.setReadTimeout(readTimeout);
-        this.restClient =
-                RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory).build();
+        this.restClient = com.dorm.common.client.ai.AiHttpTransport.restClient(baseUrl, connectTimeout, readTimeout);
         this.serviceToken = serviceToken;
         this.objectMapper = objectMapper;
     }

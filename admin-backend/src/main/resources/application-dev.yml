@@ -16,6 +16,8 @@ spring:
       timeout: 3s
 
 app:
+  assistant:
+    enabled: true
   jwt:
     secret: "" # 后台 JWT 签名配置；生产需填写至少 32 个 UTF-8 字节。
   ai-rag:

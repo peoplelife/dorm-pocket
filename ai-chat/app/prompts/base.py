@@ -10,6 +10,7 @@ class PromptRole(str,Enum):
 
 class PromptScenario(str,Enum):
     GENERAL_CHAT = "general_chat"
+    SHOPPING_ASSISTANT = "shopping_assistant"
     ECOMMERCE_CUSTOMER_SERVICE = "ecommerce_customer_service"
     RAG_QA = "rag_qa"
     RAG_EVALUATION = "rag_evaluation"

@@ -4,6 +4,18 @@ import { execFileSync } from 'node:child_process'
 
 const envelope = (data, code = 0, message = '成功') => ({ code, data, message, success: code === 0, traceId: 'trace-1', timestamp: new Date().toISOString(), details: null })
 
+test('request timeout and silent feedback options stay local to that request', async t => {
+  const { request } = await import('../src/api/request.ts')
+  t.mock.method(console, 'error', () => {})
+  const calls = [], toasts = []
+  globalThis.uni = { showLoading() {}, hideLoading() {}, showToast: options => toasts.push(options.title), request(options) { calls.push(options); options.fail({ errMsg: 'request:fail timeout' }) } }
+  await assert.rejects(request('/assistant/messages', { timeout: 32000, timeoutMessage: '助手回复超时，请稍后再试' }), /助手回复超时/)
+  await assert.rejects(request('/assistant/events', { loading: false, errorFeedback: 'silent' }))
+  await assert.rejects(request('/orders'))
+  assert.deepEqual(calls.map(call => call.timeout), [32000, 15000, 15000])
+  assert.deepEqual(toasts, ['助手回复超时，请稍后再试', '请求超时，提交结果待确认，请勿重复下单'])
+})
+
 test('failed requests log useful diagnostics without credentials while expected and hidden errors keep their feedback rules', async t => {
   const { request, resetSession, showError } = await import('../src/api/request.ts')
   const logs = [], toasts = []

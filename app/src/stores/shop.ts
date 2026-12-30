@@ -39,6 +39,7 @@ export const useShopStore = defineStore('shop', () => {
   let cartRevision = 0
   let cartLoaded = false
   let cartRead: Promise<CartSnapshot> | undefined
+  let cartReadRevision = -1
   const addingProducts = ref<string[]>([])
   const excluded = ref<string[]>([])
   const checkoutMode = ref<'bag' | 'direct' | 'group'>('bag')
@@ -106,13 +107,14 @@ export const useShopStore = defineStore('shop', () => {
 
   async function refreshBag(options: RequestFeedbackOptions = {}) {
     await session.restore()
-    if (!session.user) return
+    if (!session.user || cartBusy.value) return
     const userId = session.user?.id
     const revision = cartRevision
-    const pending = cartRead ??= cartApi.getCart(options)
+    if (!cartRead || cartReadRevision !== revision) { cartReadRevision = revision; cartRead = cartApi.getCart(options) }
+    const pending = cartRead
     try {
       const result = await pending
-      if (session.user?.id === userId && revision === cartRevision && !cartBusy.value) applyCart(result)
+      if (session.user?.id === userId && revision === cartRevision && !cartBusy.value) { applyCart(result); return result }
     } finally { if (pending === cartRead) cartRead = undefined }
   }
 
@@ -178,8 +180,10 @@ export const useShopStore = defineStore('shop', () => {
     return mutateCart(() => cartApi.removeCartItems({ variantIds }))
   }
 
-  async function addItems(items: AddCartItemsRequest['items']) {
-    if (await mutateCart(() => cartApi.addCartItems({ items }))) uni.showToast({ title: '已加入购物袋', icon: 'none' })
+  async function addItems(items: AddCartItemsRequest['items'], headers?: Record<string, string>) {
+    const success = await mutateCart(() => cartApi.addCartItems({ items }, headers))
+    if (success) uni.showToast({ title: '已加入购物袋', icon: 'none' })
+    return success
   }
 
   function add(id: string, quantity = 1) {

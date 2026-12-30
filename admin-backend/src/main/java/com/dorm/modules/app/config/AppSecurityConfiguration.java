@@ -69,6 +69,9 @@ public class AppSecurityConfiguration {
                         "Content-Type",
                         "X-Client-Type",
                         "Idempotency-Key",
+                        "X-Assistant-Conversation-Id",
+                        "X-Assistant-Message-Id",
+                        "X-Assistant-Action",
                         "X-Trace-Id"));
         config.setExposedHeaders(List.of("X-Trace-Id", "Retry-After"));
         config.setAllowCredentials(false);

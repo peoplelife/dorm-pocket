@@ -64,7 +64,7 @@ test('touch dragging snaps, persists across navigation and reload, and never act
   await page.screenshot({ path: test.info().outputPath('assistant-left.png') })
 })
 
-test('old collapsed preferences keep the mascot visible; clicking opens the static assistant sheet', async ({ page }) => {
+test('old collapsed preferences keep the mascot visible; clicking opens the assistant sheet', async ({ page }) => {
   const state = await installApi(page)
   await page.addInitScript(() => {
     localStorage.setItem('dorm-pocket:assistant-position:v1', JSON.stringify({ type: 'object', data: { version: 1, edge: 'left', ratio: 0.5, collapsed: true } }))
@@ -82,7 +82,8 @@ test('old collapsed preferences keep the mascot visible; clicking opens the stat
   await expect(page.getByRole('button', { name: '小袋助手，可拖动', exact: true })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('button', { name: '小袋助手，可拖动', exact: true })).toBeVisible()
-  expect(state.requests.filter(call => /ai|chat|assistant/.test(call.path))).toHaveLength(0)
+  expect(state.requests.filter(call => /ai|chat|assistant/.test(call.path) && call.path !== '/assistant/events')).toHaveLength(0)
+  expect(state.requests.filter(call => call.path === '/assistant/events')).toHaveLength(1)
 })
 
 test('viewport changes keep the mascot in the page column and above the footer', async ({ page }) => {
@@ -180,7 +181,8 @@ test('thought dots lead into a readable bubble, then fade; dragging and page cha
   await expect(sheet).toBeVisible()
   await sheet.getByRole('button', { name: '关闭零食搭子', exact: true }).click()
   await expect(sheet).toHaveCount(0)
-  expect(state.requests.filter(call => /ai|chat|assistant/.test(call.path))).toHaveLength(0)
+  expect(state.requests.filter(call => /ai|chat|assistant/.test(call.path) && call.path !== '/assistant/events')).toHaveLength(0)
+  expect(state.requests.find(call => call.path === '/assistant/events')?.data).toMatchObject({ eventName: 'assistant_open', source: 'bubble' })
 })
 
 test('thought prompts stay static with reduced motion and hide for keyboard or insufficient headroom', async ({ page }) => {

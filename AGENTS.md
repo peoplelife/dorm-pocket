@@ -7,7 +7,7 @@
 1. 先阅读根目录 [spec.md](./spec.md)，按其中的目录、技术栈、配置和验收约定开展工作。
 2. 根据任务阅读相关设计文档：
    - App 页面、功能和业务规则：[需求规格说明书](./寝口袋_需求规格说明书.md)。
-   - AI 导购：[AI需规](./寝口袋_AI导购助手需求规格说明书.md)；当前仍为草案，复用已交付的CA01～CA05服务端购物袋，不将拟定AIG接口写成已实现。
+   - AI 导购：[AI需规](./寝口袋_AI导购助手需求规格说明书.md)、[技术设计](./寝口袋_AI导购助手技术设计文档.md)；App导购独立于原页面Agent业务，复用公共调用。AIG01～AIG05/OBS01与六只读工具，默认开启；Python PostgreSQL长期保存成功聊天，Redis仅缓存必要上下文/锁；流式输出、新对话保留历史。迁移及真实模型/设备启用边界见运行说明。
    - 后台经营页面、角色权限、交易操作和验收：[后台管理需求规格说明书](./寝口袋_后台管理需求规格说明书.md)；后台开发顺序见[后台开发总计划](./docs/superpowers/plans/2026-12-14-admin-management-plan.md)。
    - 字段、索引、迁移、库存和交易：[数据库表设计](./寝口袋_数据库表设计.md)。
    - 依赖、跨端能力、构建和部署：[技术选型方案](./寝口袋_技术选型方案.md)。
@@ -21,7 +21,7 @@
 
 - 用户端目录固定为 `app/`：uni-app、Vue 3、TypeScript，目标为 H5、iOS 和 Android。
 - 用户端已直接访问 `admin-backend/` 的 `/v1/app`；请求、字段类型与页面以新Controller/DTO为准，不建立旧backend适配层。新后端按 `modules/admin`、`modules/app`、`modules/ai` 与共享 `business` 组织，根包为 `com.dorm`；旧 `backend/` 工程已删除。Java 21、Spring Boot、Spring Security、MyBatis-Plus；当前后端不使用Flyway。
-- 数据库为 MySQL 8.4 LTS、InnoDB、utf8mb4；按 MySQL 语法设计类型和约束。
+- Java业务数据库为 MySQL 8.4 LTS、InnoDB、utf8mb4；金额/商品/订单继续按MySQL设计。App导购聊天按用户2026-12-29决定使用Python已有PostgreSQL连接，独立assistant_conversations/assistant_messages，不复用RAG会话表、不修改Java MySQL表数；AI迁移沿用ai-chat/migrations的Alembic，操作说明放deploy/commands，不能把MySQL完整schema当作AI迁移。
 - 当前后端数据库完整初始化维护 `admin-backend/sql/schema.sql`（建库及26张完整表，含审计和交易来源字段）、`seed.sql`（全部种子）；已有库新增表或调整结构时，同时更新完整 `schema.sql`，并仅在 `deploy/updates/` 保存按日期和序号命名的增量脚本，后端 `sql/` 不另设增量目录，执行顺序与条件见[SQL说明](./admin-backend/sql/README.md)。不增加组合SQL、生成器或Flyway，应用启动和流水线不自动建表或改表。每份增量脚本须在 `deploy/commands/` 配套同日期、序号和用途的 `.md` 执行说明，写明本次命令及执行顺序。
 - 后端使用一个 Maven 工程，按业务模块组织；不主动拆微服务或建立额外工程。
 - 后端默认dev，数据库/Redis/AI等直接在admin-backend/src/main/resources/application-dev.yml、application-test.yml、application-prod.yml填写，通过profile切换，无需环境变量；三环境MySQL库名均为dorm_pocket。自动化测试的H2配置仅放src/test/resources，不打入发布JAR。
@@ -45,7 +45,7 @@
 - 后续明确要求搭建工程或实现功能时，按该次授权推进；不要将文档中历史的“本轮仅写文档”理解为永久禁止开发。
 - 区分“目录已创建”“配置可解析”“构建成功”和“服务已启动”，仅报告实际验证的结果。
 - 优先使用现有组件和工具，最小化变更；不批量生成无用空类、占位接口或伪造数据。
-- 工程目录为 `app/`、`admin/`、`admin-backend/`、`ai-chat/`；43个App接口与19张业务表已在admin-backend实现，app已接线。经营后台P0的37接口与18页已按B0～B3实现，验证与启用边界见[开发交付记录](./docs/design/admin-backend/delivery-report.md)；完整初始化另含后管6表、审计表与交易来源列。初始化示例店铺、5分类、2商品、4规格及首次库存流水只作联调，重导只补缺失记录；真实短信/支付、P1分析及现有经营库结构核对另行处理。原复制迁移计划已由 [业务重建设计](./docs/design/app-backend/README.md) 取代。原根层包与 dorm 包已按[模块规范](./admin-backend/docs/module-architecture.md)迁入三端入口与共享业务；目录迁移不等于数据库启用或渠道上线。修改副本继续遵循对应目录 AGENTS.md，新学生会话接口按根 spec 的明确例外执行。
+- 工程目录为 `app/`、`admin/`、`admin-backend/`、`ai-chat/`；49个App接口与19张业务表已在admin-backend实现，app已接线。新增导购两表单独在Python PostgreSQL，不增加MySQL表数。经营后台P0的37接口与18页已按B0～B3实现，验证与启用边界见[开发交付记录](./docs/design/admin-backend/delivery-report.md)；完整初始化另含后管6表、审计表与交易来源列。初始化示例店铺、5分类、2商品、4规格及首次库存流水只作联调，重导只补缺失记录；真实短信/支付、P1分析及现有经营库结构核对另行处理。原复制迁移计划已由 [业务重建设计](./docs/design/app-backend/README.md) 取代。原根层包与 dorm 包已按[模块规范](./admin-backend/docs/module-architecture.md)迁入三端入口与共享业务；目录迁移不等于数据库启用或渠道上线。修改副本继续遵循对应目录 AGENTS.md，新学生会话接口按根 spec 的明确例外执行。
 
 ## 文件与验证
 

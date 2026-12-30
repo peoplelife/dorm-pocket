@@ -15,9 +15,11 @@
 | 报价与订单 | CK01、OR01—OR05，6个 | `modules/app/controller/order`、`modules/app/service/order`；`business/order`、`business/inventory` |
 | 支付与退款 | PY01—PY03、RF01—RF02，5个 | `modules/app/controller/payment`、`modules/app/controller/refund` 及对应入口service；`business/payment`、`business/refund`、`business/delivery` |
 
+| AI 导购与事件 | AIG01～AIG05、OBS01，6个 | `modules/app/controller/assistant`、`modules/app/service/assistant`；`business/assistant` |
+
 表内Java目录相对 `src/main/java/com/dorm`。
 
-共43个 App HTTP 入口，前缀 `/v1/app`。每个接口的字段、条件必填和可空性见[接口设计](../../docs/design/app-backend/接口设计.md)。ID/版本为字符串、金额为整数分、时间为UTC。成功及失败显式使用模板 `Result<T>`；App 使用真实 HTTP 错误状态，退出和删除也返回包装，模板原有 `/v1` 响应规则保持原状。
+共46个 App HTTP 入口，前缀 `/v1/app`。每个接口的字段、条件必填和可空性见[接口设计](../../docs/design/app-backend/接口设计.md)。ID/版本为字符串、金额为整数分、时间为UTC。成功及失败显式使用模板 `Result<T>`；App 使用真实 HTTP 错误状态，退出和删除也返回包装，模板原有 `/v1` 响应规则保持原状。
 
 账号设置新增AC09 `PATCH /account/phone`和AC10 `POST /auth/password-reset`。换绑须登录，验证当前密码或原号短信，并验证新号短信；重置仅用于已有绑定号码及账号密码的客户，不自动注册或登录。两者成功同事务撤销全部会话，Redis短信挑战绑定用途、号码、客户及凭据快照，发码后凭据变化则失效。首次绑号与首次设置密码继续使用AC08/AC05，真实短信渠道未接入时仍返回50302，不提供固定验证码。
 
@@ -131,3 +133,21 @@ Maven/JUnit使用仅在test classpath加载的 `src/test/resources/application-t
 - 数据库使用独立临时MySQL 8.0.28实例与随机测试库；购物袋增量脚本在旧24表结构上执行后成功新增customer_carts、cart_items，共26表。项目目标仍为MySQL 8.4，本次没有验证该版本。
 - 真实Spring HTTP与H5联调通过：购物袋恢复、改量后刷新、勾选、另一登录浏览器恢复、购物袋结算扣量、订单重放保留后来加购商品、页面移除均与服务端一致。
 - 未连接或升级现有业务库，未部署服务器，未进行Android/iOS真机验证。以上为购物袋开发时的实际结果；本次文档同步未重复执行代码测试。
+
+## App AI 导购配置与联调（2026-12-24）
+
+原 AIG01 POST /assistant/messages、AIG02 DELETE /assistant/conversations/{conversationId}、OBS01 POST /assistant/events 保留；新增 AIG03 POST /assistant/messages/stream、AIG04 GET /assistant/conversations、AIG05 GET /assistant/conversations/{conversationId}/messages，共49个App接口。Java验证App数据库会话并代理可信身份，Python保存PostgreSQL聊天和Redis缓存；Java无聊天表。私有只读工具仍匹配 /internal/ai/assistant/tools/**。完整字段与SSE事件见[技术设计5.7](../../寝口袋_AI导购助手技术设计文档.md#assistant-history-stream)。
+
+dev/test/prod 的 app.assistant.enabled 默认 true，可显式 false 关闭；app.ai-rag.base-url 指向 Python，service-token 与 Python RAG_SERVICE_TOKEN 一致；Python ASSISTANT_BUSINESS_BASE_URL 指向 Java 私有地址。Python新增运行依赖为 DATABASE_URL 的PostgreSQL会话库，先按[数据库命令](../../deploy/commands/2026-12-30-01-enable-ai.md)手工迁移。未配置依赖返回受控503，不触发App401登出。现有deploy仍不包含AI服务，本轮未部署生产。
+
+跨进程 HTTP 验证使用独立测试进程、真实 Java/Python/Agent/工具协议、内存 Redis 和模型/商品事实替身。测试显式执行，不进入普通 Java 单测：
+
+```powershell
+cd admin-backend
+# 使用 JDK21；路径填本机 Python 虚拟环境，需已安装 ai-chat 依赖。
+mvn -ntp '-Dtest=AppShoppingAssistantFlowIT' '-Dassistant.python=D:/myselfProject/dorm-pocket/ai-chat/.venv/Scripts/python.exe' test
+```
+
+验证覆盖提问→查询工具→Java核算→推荐→CA01/CT04→用户CA02→继续对话→清空与失效。此为隔离契约联调；未调用真实模型、未连接业务 MySQL/Redis、未执行原生真机或生产部署。必要测试结果见实施计划记录。
+
+验证结果：Java相关集合66项、私有认证另3项、跨进程HTTP流程1项通过；Python38项及长描述修复定向验证通过；App18项Node、19个浏览器用例、类型检查及H5构建通过。模型与数据使用替身，未验证真实供应商效果/性能或Android/iOS真机。

@@ -86,6 +86,8 @@ export async function installApi(page: Page, authenticated = true, options: { cu
     }))
     if (path.startsWith('/group-invitations/') && method === 'GET') return reply({ hostNickname: '室友', buildingName: '南苑 6 栋', memberCount: state.group?.memberCount ?? 1, maxMembers: 4, status: 'open', expiresAt: paymentExpiresAt, canJoin: true })
     if (!state.authenticated || req.headers().authorization !== 'Bearer ' + sessionToken) return reply(null, 401, 40101, '请先登录')
+    if (path === '/assistant/events' && method === 'POST') return reply(null)
+    if (path === '/assistant/conversations' && method === 'GET') return reply({ items: [], page: 1, pageSize: 20, total: 0 })
     const cart = () => ({ items: state.cart.map(item => {
       const product = state.products.find(product => product.variants.some(variant => variant.id === item.variantId))
       const variant = product?.variants.find(variant => variant.id === item.variantId)

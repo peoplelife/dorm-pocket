@@ -120,3 +120,19 @@ uv run python -m unittest tests.test_rag_conversations_postgres -v
 正式 RAG 与答案评测共用 [回答输入构造](app/rag/answering.py)，统一来源编号、每条前 1200 字符、`rag_qa@v1` 和无证据回复；会话历史、持久化及评测打分仍由各自业务服务编排。RAG 和页面 Agent 共用 [流等待工具](app/utils/streaming.py) 处理心跳、总时限和取消清理，业务错误事件及状态更新留在调用方。
 
 未接入的问答缓存、限流函数及对应配置已删除；Redis 继续用于页面生成工作区。
+
+## App 独立导购 Agent
+
+`app/shopping_assistant` 复用公共 AnswerGenerator，独立实现工具循环、Prompt、状态与增量解析，不依赖 PageAgent/RAG 会话业务。Java 代理路径为 /v1/app/assistant，内部路径 /api/v1/shopping-assistant：POST /messages（原JSON）、POST /messages/stream（SSE）、GET /conversations、GET /conversations/{id}/messages、DELETE /conversations/{id}。只接受 Java 服务身份，不供 App 直连。六工具只读，金额由 Java 核算，用户加购继续走 CA02。
+
+源码运行时，在现有 `ai-chat/.env` 配置 DATABASE_URL（PostgreSQL）、RAG_SERVICE_TOKEN（与 Java 一致）、ASSISTANT_BUSINESS_BASE_URL（Java私有地址）、REDIS_URL 和现有模型连接。ASSISTANT_SESSION_TTL_SECONDS=1800 仅控制缓存；模型轮次4、工具8、总时限27秒的上限保持，受Java剩余deadline限制。保留 DeepSeek/OpenAI/Qwen 配置，当前实际Provider为DeepSeek。
+
+PostgreSQL 的独立 assistant_conversations / assistant_messages 长期保存成功消息、完整推荐快照和会话条件；Redis 仅缓存最近六轮文字与处理锁。已有会话先核对 PG 更新时间，缓存失配/过期从PG恢复。失败不提交半轮、不保存推理或长期画像。MySQL 不变；执行 AI 原有 Alembic 的 [0006迁移](migrations/versions/0006_add_shopping_assistant_history.py)，命令见 [会话迁移说明](../deploy/commands/2026-12-30-01-enable-ai.md)。本轮未连接实际 PostgreSQL 或执行迁移。
+
+生产配置和发布顺序见 [AI 上线步骤](../deploy/commands/2026-12-30-01-enable-ai.md)。只使用原 `deploy/compose.yaml`、`.env` 和 Java `application-prod.yml`，默认部署 `admin`、`app`、`api`、`ai`、`mysql`、`postgres`、`redis` 七个服务。首次先拉取 `ai postgres`、启动 `postgres redis` 并手工完成 Alembic 迁移，成功后启动全部服务或批准发布。CD 固定拉取 `admin app api ai` 后启动全部服务，生产发布仍需人工审批。PostgreSQL 镜像为 `pgvector/pgvector:pg16`，数据库和用户名均为 `dorm_pocket_ai`。
+
+所有 AI 参数续写服务器原 `deploy/.env`：`POSTGRES_PASSWORD`、`RAG_SERVICE_TOKEN`、`DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL`、`DEFAULT_LLM_PROVIDER`、`DEFAULT_MODEL`、`SUPPORTED_MODELS`。其中 PostgreSQL 密码、随机内部服务令牌和实际模型密钥必须准备好，真实值不提交。Compose 逐项通过 `environment` 注入所需变量，并固定 `APP_ENV=production`、`DEBUG=false`、PostgreSQL 连接、内部无密码 Redis、Java 工具地址和导购预算，不将整份 `.env` 注入容器。Java 在原挂载的 `deploy/application-prod.yml` 填 `http://ai:8000` 和同一 `RAG_SERVICE_TOKEN`；Python 通过 `http://api:3000` 调用工具。容器迁移直接使用 `alembic`，源码环境保留 `uv run`。配置已准备不表示已连接数据库、执行迁移或上线。
+
+模型工具参数必须含 changes，无变化传空对象；调用时不依赖content。执行节点移除changes并从会话补齐核算条件。模型错参回传工具错误，同批未执行调用逐一配对，在原4轮/8次内修正，不自动重发网络。当前 shopping_assistant@v5，旧v1～v4保留。SSE只流出公开text；工具核算后的说明计入相同模型预算，卡片金额保持Java结果，PG提交后才发done。
+
+本次必要检查：`uv run --no-sync python -m unittest tests.test_shopping_assistant tests.test_shopping_assistant_history tests.test_shopping_assistant_stream`。历史不因新对话或Redis过期丢失；模型只读最近十二条文字、当前条件及上次推荐指代。H5和App构建不能替代原生真机与真实模型新流链路验收。

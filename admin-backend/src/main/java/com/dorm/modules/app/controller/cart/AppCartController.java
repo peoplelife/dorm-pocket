@@ -32,7 +32,10 @@ public class AppCartController {
     @PostMapping("/items")
     @Operation(summary = "CA02 单项或整组增量加购")
     public Result<AppCartDtos.Snapshot> add(@RequestBody AppCartDtos.AddRequest input, HttpServletRequest request) {
-        return Result.ok(service.add(AppIdentity.customerId(), input), AppWeb.trace(request));
+        return Result.ok(com.dorm.modules.app.service.assistant.AssistantObservability.cart(
+                request.getHeader("X-Assistant-Conversation-Id"),
+                request.getHeader("X-Assistant-Message-Id"), request.getHeader("X-Assistant-Action"),
+                AppWeb.trace(request), input, () -> service.add(AppIdentity.customerId(), input)), AppWeb.trace(request));
     }
 
     @PutMapping("/items/{variantId}")

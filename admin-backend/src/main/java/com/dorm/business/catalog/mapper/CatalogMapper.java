@@ -65,4 +65,24 @@ public interface CatalogMapper {
     @Select(
             "<script>SELECT v.id,v.product_id,v.name,v.price_cents,v.group_price_cents,v.enabled,v.on_hand_quantity-v.reserved_quantity available_quantity,p.status product_status,c.enabled category_enabled,p.name product_name,p.cover_image_url FROM product_variants v JOIN products p ON p.id=v.product_id JOIN categories c ON c.id=p.category_id WHERE v.id IN <foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach> ORDER BY v.id</script>")
     List<VariantRow> variants(@Param("ids") List<Long> ids);
+
+    String ASSISTANT_COLUMNS = "SELECT v.id,v.product_id,p.name product_name,v.name variant_name,p.description,p.cover_image_url,v.price_cents,v.on_hand_quantity-v.reserved_quantity available_quantity,v.enabled,p.status product_status,c.enabled category_enabled FROM product_variants v JOIN products p ON p.id=v.product_id JOIN categories c ON c.id=p.category_id ";
+
+    @Select("<script>" + ASSISTANT_COLUMNS
+            + " WHERE v.enabled=1 AND p.status='active' AND c.enabled=1 AND v.on_hand_quantity>v.reserved_quantity"
+            + "<if test='categoryId!=null'> AND p.category_id=#{categoryId}</if>"
+            + "<if test='keyword!=null'> AND (LOCATE(#{keyword},p.name)>0 OR LOCATE(#{keyword},v.name)>0 OR LOCATE(#{keyword},COALESCE(p.description,''))>0)</if>"
+            + "<if test='maxPrice!=null'> AND v.price_cents &lt;= #{maxPrice}</if>"
+            + "<foreach collection='excludedKeywords' item='word'> AND LOCATE(#{word},p.name)=0 AND LOCATE(#{word},v.name)=0 AND LOCATE(#{word},COALESCE(p.description,''))=0</foreach>"
+            + "<if test='excludedIds.size()>0'> AND v.id NOT IN <foreach collection='excludedIds' item='id' open='(' separator=',' close=')'>#{id}</foreach></if>"
+            + " ORDER BY p.sort_order,p.id,v.id LIMIT 25</script>")
+    @Options(timeout = 2)
+    List<com.dorm.business.catalog.model.AssistantCatalogModels.VariantRow> assistantSearch(
+            @Param("categoryId") Long categoryId, @Param("keyword") String keyword,
+            @Param("maxPrice") Integer maxPrice, @Param("excludedKeywords") List<String> excludedKeywords,
+            @Param("excludedIds") List<Long> excludedIds);
+
+    @Select("<script>" + ASSISTANT_COLUMNS + " WHERE v.id IN <foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach></script>")
+    @Options(timeout = 2)
+    List<com.dorm.business.catalog.model.AssistantCatalogModels.VariantRow> assistantVariants(@Param("ids") List<Long> ids);
 }

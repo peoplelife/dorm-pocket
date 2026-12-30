@@ -3,12 +3,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import AssistantSheet from './AssistantSheet.vue'
 import { useAssistantStore } from '@/stores/assistant'
+import { useAssistantChatStore } from '@/stores/assistant-chat'
 import { assistantBounds, dockPoint, updateGesture } from '@/utils/floating-assistant'
 import type { AssistantViewport, Point } from '@/utils/floating-assistant'
 
 const props = defineProps<{ footerHeight: number }>()
 const emit = defineEmits<{ viewportChange: [] }>()
 const assistant = useAssistantStore()
+const chat = useAssistantChatStore()
 const viewport = ref<AssistantViewport>({ width: 390, height: 844, top: 0, bottom: 0, keyboard: 0, footer: 0 })
 const ready = ref(false)
 const visible = ref(true)
@@ -101,7 +103,8 @@ function finish(cancelled = false) {
   suppressClickUntil = Date.now() + 500
   if (!previous.dragged && !cancelled) activate()
 }
-function activate() {
+function activate(source: 'avatar' | 'bubble' = 'avatar') {
+  if (!panelOpen.value) void chat.track('assistant_open', { source })
   dismissThought()
   panelOpen.value = true
   waving.value = false
@@ -198,8 +201,8 @@ onBeforeUnmount(hide)
   <view v-if="ready" v-show="visible && !panelOpen" class="floating-assistant" :class="{ 'is-left': assistant.preference.edge === 'left', 'is-dragging': dragging }" :style="style">
     <view v-if="thinking" class="assistant-thought">
       <button class="thought-bubble" hover-class="none" role="button" tabindex="0" aria-label="问问小袋助手"
-        @keydown.enter.prevent="activate()" @keydown.space.prevent="activate()"
-        @touchstart.stop @touchmove.stop.prevent @mousedown.stop @click.stop="activate()">
+        @keydown.enter.prevent="activate('bubble')" @keydown.space.prevent="activate('bubble')"
+        @touchstart.stop @touchmove.stop.prevent @mousedown.stop @click.stop="activate('bubble')">
         <image src="/static/brand/assistant-thought.png" mode="aspectFit" class="thought-art" :draggable="false" aria-hidden="true" />
         <text class="thought-copy">问问我</text>
       </button>

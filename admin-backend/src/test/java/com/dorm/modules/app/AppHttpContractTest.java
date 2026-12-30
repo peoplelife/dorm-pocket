@@ -41,7 +41,7 @@ import java.util.*;
 
 @SpringBootTest(
         classes = DormApplication.class,
-        properties = "app.ai-rag.service-token=test-only-unused-token")
+        properties = {"app.ai-rag.service-token=test-only-unused-token", "app.assistant.enabled=false"})
 @ActiveProfiles({"test", "unit-test"})
 @AutoConfigureMockMvc
 class AppHttpContractTest {
@@ -407,6 +407,40 @@ class AppHttpContractTest {
     }
 
     @Test
+    void assistantRoutesUseAppBearerAndUnavailableFeatureDoesNotCallPython() throws Exception {
+        mvc.perform(post("/v1/app/assistant/messages").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"你好\"}"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value(40101));
+        mvc.perform(post("/internal/ai/assistant/tools/get_current_cart")
+                        .header("Authorization", "Bearer " + TOKEN).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+        when(accounts.authenticate(TOKEN)).thenReturn(new CustomerSession(7, new byte[32]));
+        mvc.perform(post("/v1/app/assistant/messages").header("Authorization", "Bearer " + TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"你好\"}"))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value(50302));
+        mvc.perform(post("/v1/app/assistant/messages").header("Authorization", "Bearer " + TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"你好\",\"customerId\":\"8\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(40001));
+    }
+
+    @Test
+    void assistantHistoryAndStreamUseAppBearerAndPreStreamErrorsRemainJson() throws Exception {
+        mvc.perform(get("/v1/app/assistant/conversations"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/v1/app/assistant/conversations/10d9161e-b674-46aa-ac1b-c1c1f9618715/messages"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/v1/app/assistant/messages/stream").accept(MediaType.TEXT_EVENT_STREAM)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"你好\"}"))
+                .andExpect(status().isUnauthorized());
+        when(accounts.authenticate(TOKEN)).thenReturn(new CustomerSession(7, new byte[32]));
+        mvc.perform(post("/v1/app/assistant/messages/stream").header("Authorization", "Bearer " + TOKEN)
+                        .accept(MediaType.TEXT_EVENT_STREAM).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"你好\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(50302));
+    }
+
+    @Test
     void appRoutesMatchTheApprovedContract() {
         Set<String> actual = new TreeSet<>();
         routes.getHandlerMethods()
@@ -417,10 +451,16 @@ class AppHttpContractTest {
                                     .startsWith("com.dorm.modules.app.controller"))
                                 for (String path : mapping.getPatternValues())
                                     for (var method : mapping.getMethodsCondition().getMethods())
-                                        actual.add(method + " " + path);
+                                        if (path.startsWith("/v1/app/")) actual.add(method + " " + path);
                         });
         assertThat(actual)
                 .containsExactlyInAnyOrder(
+                        "POST /v1/app/assistant/messages",
+                        "POST /v1/app/assistant/messages/stream",
+                        "GET /v1/app/assistant/conversations",
+                        "GET /v1/app/assistant/conversations/{conversationId}/messages",
+                        "DELETE /v1/app/assistant/conversations/{conversationId}",
+                        "POST /v1/app/assistant/events",
                         "POST /v1/app/auth/register",
                         "POST /v1/app/auth/login",
                         "POST /v1/app/auth/logout",
@@ -526,6 +566,16 @@ class AppHttpContractTest {
         var schemas = app.at("/components/schemas");
         for (String model :
                 List.of(
+                        "AppAssistantMessageInput",
+                        "AppAssistantMessage",
+                        "AppAssistantConversation",
+                        "AppAssistantConversationPage",
+                        "AppAssistantHistoryMessage",
+                        "AppAssistantMessagePage",
+                        "AppAssistantRecommendation",
+                        "AppAssistantRecommendationItem",
+                        "AppAssistantBaseCartItem",
+                        "AppAssistantEventInput",
                         "AppRegisterRequest",
                         "AppPasswordLoginResponse",
                         "AppPhoneChangeRequest",
