@@ -1,6 +1,6 @@
 """The complete read-only tool allowlist owned by the App assistant."""
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.schemas.shopping_assistant import (
     BuildRecommendationResult, CartFact, CategoriesResult,
@@ -24,6 +24,14 @@ class GetVariantsToolInput(AssistantToolInput, GetVariantsInput):
 
 class BuildRecommendationToolInput(AssistantToolInput):
     preferred_variants: list[PreferredVariant] = Field(max_length=12)
+
+    @field_validator("preferred_variants")
+    @classmethod
+    def unique_variants(cls, value):
+        ids = [item.variant_id for item in value]
+        if len(ids) != len(set(ids)):
+            raise ValueError("候选规格不能重复")
+        return value
 
 
 TOOL_INPUTS = {

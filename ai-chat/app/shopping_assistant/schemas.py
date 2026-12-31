@@ -68,6 +68,10 @@ class ModelDecision(AssistantSchema):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)] | None = None
 
 
+class ModelExplanation(ModelDecision):
+    reply_type: Literal["recommendation", "clarification", "no_match", "information", "unsupported"] | None = None
+
+
 class ConversationTurn(AssistantSchema):
     role: Literal["user", "assistant"]
     text: str

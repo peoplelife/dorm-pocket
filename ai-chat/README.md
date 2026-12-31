@@ -133,6 +133,6 @@ PostgreSQL 的独立 assistant_conversations / assistant_messages 长期保存�
 
 所有 AI 参数续写服务器原 `deploy/.env`：`POSTGRES_PASSWORD`、`RAG_SERVICE_TOKEN`、`DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL`、`DEFAULT_LLM_PROVIDER`、`DEFAULT_MODEL`、`SUPPORTED_MODELS`。其中 PostgreSQL 密码、随机内部服务令牌和实际模型密钥必须准备好，真实值不提交。Compose 逐项通过 `environment` 注入所需变量，并固定 `APP_ENV=production`、`DEBUG=false`、PostgreSQL 连接、内部无密码 Redis、Java 工具地址和导购预算，不将整份 `.env` 注入容器。Java 在原挂载的 `deploy/application-prod.yml` 填 `http://ai:8000` 和同一 `RAG_SERVICE_TOKEN`；Python 通过 `http://api:3000` 调用工具。容器迁移直接使用 `alembic`，源码环境保留 `uv run`。配置已准备不表示已连接数据库、执行迁移或上线。
 
-模型工具参数必须含 changes，无变化传空对象；调用时不依赖content。执行节点移除changes并从会话补齐核算条件。模型错参回传工具错误，同批未执行调用逐一配对，在原4轮/8次内修正，不自动重发网络。当前 shopping_assistant@v5，旧v1～v4保留。SSE只流出公开text；工具核算后的说明计入相同模型预算，卡片金额保持Java结果，PG提交后才发done。
+模型工具参数必须含 changes，无变化传空对象；调用时不依赖content。执行节点移除changes并从会话补齐核算条件。模型错参（含候选规格重复）和核算工具未放同批最后的顺序错误，均回传工具错误；同批未执行调用逐一配对，在原4轮/8次内修正，不自动重发网络。当前 shopping_assistant@v5，旧v1～v4保留。SSE只流出公开text；工具核算后的说明计入相同模型预算，公开说明使用独立的ModelExplanation校验，允许沿用recommendation/no_match标签，但最终回复类型、卡片和金额保持Java结果；PG提交后才发done。
 
 本次必要检查：`uv run --no-sync python -m unittest tests.test_shopping_assistant tests.test_shopping_assistant_history tests.test_shopping_assistant_stream`。历史不因新对话或Redis过期丢失；模型只读最近十二条文字、当前条件及上次推荐指代。H5和App构建不能替代原生真机与真实模型新流链路验收。

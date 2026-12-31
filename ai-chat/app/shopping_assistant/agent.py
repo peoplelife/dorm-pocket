@@ -15,7 +15,7 @@ from app.prompts.service import prompt_service
 from app.prompts.shopping_assistant import SHOPPING_ASSISTANT_PROMPT_V5
 from app.schemas.shopping_assistant import BuildRecommendationInput, SearchVariantsInput
 from app.shopping_assistant.schemas import (
-    AgentResult, AssistantConstraints, AssistantConversation, AssistantRuntime, ModelDecision,
+    AgentResult, AssistantConstraints, AssistantConversation, AssistantRuntime, ModelDecision, ModelExplanation,
 )
 from app.shopping_assistant.tools import TOOL_INPUTS, TOOL_OUTPUTS, tool_definitions
 from app.shopping_assistant.streaming import AssistantEmitter, stream_model_response
@@ -106,11 +106,25 @@ class ShoppingAssistantAgent:
                 raise ValueError("超过本轮工具次数")
             if any(call.name not in TOOL_INPUTS for call in calls):
                 raise ValueError("不支持的工具")
-            # A final build must be last so every earlier tool call has its paired result.
-            if any(call.name == "build_recommendation" for call in calls[:-1]):
-                raise ValueError("核算应为最后一个工具")
+            def reject_tool_calls(index, error):
+                for pending in calls[index:]:
+                    tool_error = error if pending is calls[index] else {
+                        "code": "TOOL_NOT_EXECUTED",
+                        "message": "前序工具调用有误，本次未执行，请先修正。",
+                    }
+                    state["messages"].append(LLMMessage(role=LLMRole.TOOL,
+                        tool_call_id=pending.id, content=json.dumps({"error": tool_error}, ensure_ascii=False)))
+                state["tool_calls"] += len(calls) - index - 1
+
             for index, call in enumerate(calls):
                 state["tool_calls"] += 1
+                if call.name == "build_recommendation" and index < len(calls) - 1:
+                    reject_tool_calls(index, {
+                        "code": "INVALID_TOOL_ARGUMENTS",
+                        "message": "核算推荐必须在所有查询后执行，请将 build_recommendation 放在同批最后或单独调用。",
+                        "fields": [{"field": "tool_calls", "type": "invalid_tool_order"}],
+                    })
+                    return state
                 try:
                     args = TOOL_INPUTS[call.name].model_validate(call.arguments)
                     constraints = args.changes.apply_to(state["constraints"])
@@ -119,18 +133,11 @@ class ShoppingAssistantAgent:
                                "type": error["type"]} for error in exc.errors(
                                    include_input=False, include_context=False, include_url=False)]
                     logger.info("assistant_tool_input_rejected tool=%s fields=%s", call.name, fields)
-                    for pending in calls[index:]:
-                        error = {
-                            "code": "INVALID_TOOL_ARGUMENTS",
-                            "message": "工具参数未通过校验，本次未执行，请按字段错误和工具定义修正。",
-                            "fields": fields,
-                        } if pending is call else {
-                            "code": "TOOL_NOT_EXECUTED",
-                            "message": "前序工具参数错误，本次未执行，请先修正。",
-                        }
-                        state["messages"].append(LLMMessage(role=LLMRole.TOOL,
-                            tool_call_id=pending.id, content=json.dumps({"error": error}, ensure_ascii=False)))
-                    state["tool_calls"] += len(calls) - index - 1
+                    reject_tool_calls(index, {
+                        "code": "INVALID_TOOL_ARGUMENTS",
+                        "message": "工具参数未通过校验，本次未执行，请按字段错误和工具定义修正。",
+                        "fields": fields,
+                    })
                     return state
                 state["constraints"] = constraints
                 if call.name == "search_variants":
@@ -186,7 +193,7 @@ class ShoppingAssistantAgent:
             state["model_calls"] += 1
             response = await stream_model_response(self.generator, state["messages"], emit)
             self._record_response(state, response)
-            decision = ModelDecision.model_validate_json(response.content)
+            decision = ModelExplanation.model_validate_json(response.content)
             if decision.text is None:
                 raise ValueError("缺少公开回复文字")
             state["result"] = self._result(state, authoritative.reply_type, decision.text,

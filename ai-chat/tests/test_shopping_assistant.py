@@ -250,6 +250,75 @@ class ShoppingAssistantTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(error["fields"], [{"field": "changes", "type": "missing"}])
         self.assertEqual(json.loads(observations[1].content)["error"]["code"], "TOOL_NOT_EXECUTED")
 
+    async def test_nonfinal_build_is_returned_to_model_without_applying_changes(self):
+        tools = FakeTools()
+        service, generator = self.service([
+            response("", tool("search_variants", call_id="query-1",
+                              changes={"budgetCents": 500, "budgetBasis": "items"})),
+            response("", tool("build_recommendation", {
+                "preferredVariants": [{"variantId": "101", "reason": "海盐口味"}],
+            }, "nonfinal-build", changes={"budgetCents": 900, "budgetBasis": "estimated_total"}),
+                     tool("get_shop_rules", call_id="skipped-rules")),
+            response("", tool("build_recommendation", {
+                "preferredVariants": [{"variantId": "101", "reason": "海盐口味"}],
+            }, "corrected-build")),
+        ], tools)
+        with self.assertLogs("app.services.shopping_assistant_service", level="INFO") as captured:
+            result = await service.send(self.runtime, None, "5元以内的咸口零食")
+        self.assertEqual(len(generator.calls), 3)
+        self.assertIn("model_calls=3 tool_calls=4", " ".join(captured.output))
+        self.assertEqual([name for name, _, _ in tools.calls], ["search_variants", "build_recommendation"])
+        self.assertEqual(tools.calls[-1][1]["budgetCents"], 500)
+        self.assertEqual(tools.calls[-1][1]["budgetBasis"], "items")
+        state = await self.repository.get("42", result.conversation_id)
+        self.assertEqual((state.constraints.budget_cents, state.constraints.budget_basis), (500, "items"))
+        messages = generator.calls[2][0]
+        self.assertEqual([call["id"] for message in messages for call in message.tool_calls or []],
+                         [message.tool_call_id for message in messages if message.role == LLMRole.TOOL])
+        observations = messages[-2:]
+        self.assertEqual([message.tool_call_id for message in observations], ["nonfinal-build", "skipped-rules"])
+        error = json.loads(observations[0].content)["error"]
+        self.assertEqual(error["code"], "INVALID_TOOL_ARGUMENTS")
+        self.assertEqual(error["fields"], [{"field": "tool_calls", "type": "invalid_tool_order"}])
+        self.assertEqual(json.loads(observations[1].content)["error"]["code"], "TOOL_NOT_EXECUTED")
+        self.assertEqual(result.text, authoritative_result()["text"])
+        self.assertEqual(result.recommendation.model_dump(mode="json", by_alias=True),
+                         authoritative_result()["recommendation"])
+
+    async def test_duplicate_preferred_variants_are_returned_to_model_for_correction(self):
+        tools = FakeTools()
+        service, generator = self.service([
+            response("", tool("search_variants", call_id="query-1",
+                              changes={"budgetCents": 500, "budgetBasis": "items"})),
+            response("", tool("build_recommendation", {
+                "preferredVariants": [{"variantId": "101", "reason": "海盐口味"},
+                                      {"variantId": "101", "reason": "重复候选"}],
+            }, "duplicate-build", changes={"budgetCents": 900, "budgetBasis": "estimated_total"})),
+            response("", tool("build_recommendation", {
+                "preferredVariants": [{"variantId": "101", "reason": "海盐口味"}],
+            }, "corrected-build")),
+        ], tools)
+        with self.assertLogs("app.services.shopping_assistant_service", level="INFO") as captured:
+            result = await service.send(self.runtime, None, "5元以内的咸口零食")
+        self.assertEqual(len(generator.calls), 3)
+        self.assertIn("model_calls=3 tool_calls=3", " ".join(captured.output))
+        self.assertEqual([name for name, _, _ in tools.calls], ["search_variants", "build_recommendation"])
+        self.assertEqual(tools.calls[-1][1], {
+            "mode": "recommend", "budgetCents": 500, "budgetBasis": "items",
+            "preferredVariants": [{"variantId": "101", "reason": "海盐口味"}],
+        })
+        messages = generator.calls[2][0]
+        self.assertEqual([call["id"] for message in messages for call in message.tool_calls or []],
+                         [message.tool_call_id for message in messages if message.role == LLMRole.TOOL])
+        observation = messages[-1]
+        self.assertEqual(observation.tool_call_id, "duplicate-build")
+        error = json.loads(observation.content)["error"]
+        self.assertEqual(error["code"], "INVALID_TOOL_ARGUMENTS")
+        self.assertEqual(error["fields"], [{"field": "preferredVariants", "type": "value_error"}])
+        self.assertEqual(result.text, authoritative_result()["text"])
+        self.assertEqual(result.recommendation.model_dump(mode="json", by_alias=True),
+                         authoritative_result()["recommendation"])
+
     async def test_model_cannot_emit_its_own_recommendation(self):
         service, _ = self.service([response(json.dumps(authoritative_result(), ensure_ascii=False))])
         with self.assertRaises(AppException) as raised:

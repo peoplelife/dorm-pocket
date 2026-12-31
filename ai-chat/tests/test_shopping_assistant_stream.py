@@ -85,6 +85,36 @@ class ShoppingAssistantStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.tool_calls, 2)
         self.assertNotIn("tools", generator.calls[-1][1])
 
+    async def test_public_explanation_keeps_the_authoritative_recommendation_and_reply_type(self):
+        for reply_type in ("recommendation", "no_match"):
+            with self.subTest(reply_type=reply_type):
+                expected = authoritative_result()
+                if reply_type == "no_match":
+                    expected = {"replyType": "no_match", "text": "当前没有匹配的零食。", "recommendation": None}
+
+                class ResultTools(FakeTools):
+                    async def call(self, name, arguments, runtime):
+                        value = await super().call(name, arguments, runtime)
+                        return expected if name == "build_recommendation" else value
+
+                tools = ResultTools()
+                generator = StreamingGenerator([
+                    tool_round("search_variants", {"changes": {"budgetCents": 500, "budgetBasis": "items"}}, "find"),
+                    tool_round("build_recommendation", {"changes": {}, "preferredVariants": [
+                        {"variantId": "101", "reason": "海盐口味"}]}, "build"),
+                    [chunk(json.dumps({"replyType": "no_match" if reply_type == "recommendation" else "recommendation",
+                                       "text": "这是按你的条件查询的结果。"},
+                                      ensure_ascii=False), finish_reason="stop")],
+                ])
+                result = await ShoppingAssistantAgent(tools, generator).run(
+                    self.runtime, self.conversation, "有甜的零食", emit=self.emit)
+                self.assertEqual(result.reply_type, expected["replyType"])
+                self.assertEqual(result.text, "这是按你的条件查询的结果。")
+                card = result.recommendation.model_dump(mode="json", by_alias=True) if result.recommendation else None
+                self.assertEqual(card, expected["recommendation"])
+                self.assertEqual(result.constraints.budget_cents, 500)
+                self.assertEqual((result.model_calls, result.tool_calls), (3, 2))
+
     async def test_completed_card_does_not_exceed_existing_model_round_limit(self):
         generator = StreamingGenerator([
             tool_round("search_variants", {"changes": {"budgetCents": 500, "budgetBasis": "items"}}, "find"),
